@@ -23,7 +23,6 @@ export default class NunjucksLoader {
         @inject(TYPES.CDN_HOST) private readonly CDN_HOST: string,
         @inject(TYPES.CHS_URL) private readonly CHS_URL: string,
         @inject(TYPES.PIWIK_CONFIG) private readonly PIWIK_CONFIG: PiwikConfig,
-        @inject(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED) private readonly PAY_BY_ACCOUNT_FEATURE_ENABLED: number,
         @inject(JourneyPathService) private readonly journeyPathService: JourneyPathService
     ) {}
 
@@ -68,7 +67,6 @@ export default class NunjucksLoader {
         app.locals.serviceName = SERVICE_NAME;
         app.locals.pageTitleSuffix = PAGE_TITLE_SUFFIX;
         app.locals.nonce = nonce;
-        app.locals.payByAccountFeatureEnabled = this.PAY_BY_ACCOUNT_FEATURE_ENABLED;
         app.locals.bannerFeedbackLink = BANNER_FEEDBACK_LINK;
         app.locals.confirmationFeedbackLink = CONFIRMATION_FEEDBACK_LINK;
     }
