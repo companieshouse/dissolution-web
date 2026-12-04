@@ -25,7 +25,6 @@ import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import SessionService from "app/services/session/session.service";
 import TransactionService from "app/services/transaction/transaction.service";
-import TYPES from "app/types";
 
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
@@ -47,13 +46,12 @@ describe("PaymentReviewController", () => {
     let dissolution: DissolutionGetResponse;
     let dissolutionSession: DissolutionSession;
 
-    function initApp(payByAccountEnabled = 1): Application {
+    function initApp(): Application {
         return createApp(container => {
             container.rebind(DissolutionService).toConstantValue(instance(dissolutionService));
             container.rebind(SessionService).toConstantValue(instance(sessionService));
             container.rebind(PaymentService).toConstantValue(instance(paymentService));
             container.rebind(TransactionService).toConstantValue(instance(transactionService));
-            container.rebind(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED).toConstantValue(payByAccountEnabled);
             container.rebind(JourneyPathService).toConstantValue({
                 journeyPath: (_req: any, pathTemplate: string) => pathTemplate,
             } as any);
@@ -192,7 +190,7 @@ describe("PaymentReviewController", () => {
             verify(paymentService.generatePaymentURL(anything(), anything(), anything(), anything())).never();
         });
 
-        it("should redirect to the how do you want to pay page (if the pay by account feature toggle is on)", async () => {
+        it("should redirect to the how do you want to pay page", async () => {
             const app = initApp();
 
             when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
@@ -203,24 +201,6 @@ describe("PaymentReviewController", () => {
                 .post(PAYMENT_REVIEW_URI)
                 .expect(StatusCodes.MOVED_TEMPORARILY)
                 .expect("Location", HOW_DO_YOU_WANT_TO_PAY_URI);
-        });
-
-        it("should redirect to the GOV.UK Pay journey (if the pay by account feature toggle is off)", async () => {
-            when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
-            when(sessionService.getDissolutionSession(anything())).thenReturn(dissolutionSession);
-            when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
-            when(paymentService.generatePaymentURL(TOKEN, dissolutionSession, anything(), anything())).thenResolve(
-                REDIRECT_URL
-            );
-
-            const app = initApp(0);
-
-            await request(app)
-                .post(PAYMENT_REVIEW_URI)
-                .expect(StatusCodes.MOVED_TEMPORARILY)
-                .expect("Location", REDIRECT_URL);
-
-            verify(transactionService.closeTransaction(anything(), anything())).never();
         });
 
         describe("transaction model dissolution", () => {
@@ -234,37 +214,35 @@ describe("PaymentReviewController", () => {
                 when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
             });
 
-            for (const payByAccountEnabled of [1, 0]) {
-                it(`should close the transaction then start the payment session, bypassing pay by account (pay by account ${payByAccountEnabled})`, async () => {
-                    when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(PAYMENT_SESSION_URL);
-                    when(
-                        paymentService.generateTransactionPaymentURL(
-                            TOKEN,
-                            PAYMENT_SESSION_URL,
-                            TRANSACTION_ID,
-                            anything(),
-                            anything()
-                        )
-                    ).thenResolve(REDIRECT_URL);
+            it("should close the transaction then start the payment session, bypassing pay by account", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(PAYMENT_SESSION_URL);
+                when(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        PAYMENT_SESSION_URL,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                ).thenResolve(REDIRECT_URL);
 
-                    await request(initApp(payByAccountEnabled))
-                        .post(PAYMENT_REVIEW_URI)
-                        .expect(StatusCodes.MOVED_TEMPORARILY)
-                        .expect("Location", REDIRECT_URL);
+                await request(initApp())
+                    .post(PAYMENT_REVIEW_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", REDIRECT_URL);
 
-                    verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
-                    verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).calledBefore(
-                        paymentService.generateTransactionPaymentURL(
-                            TOKEN,
-                            PAYMENT_SESSION_URL,
-                            TRANSACTION_ID,
-                            anything(),
-                            anything()
-                        )
-                    );
-                    verify(paymentService.generatePaymentURL(anything(), anything(), anything(), anything())).never();
-                });
-            }
+                verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
+                verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).calledBefore(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        PAYMENT_SESSION_URL,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                );
+                verify(paymentService.generatePaymentURL(anything(), anything(), anything(), anything())).never();
+            });
 
             it("should save the payment state in the session and use the payment callback as the redirect", async () => {
                 when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(PAYMENT_SESSION_URL);
@@ -354,23 +332,18 @@ describe("PaymentReviewController", () => {
                 .expect("Location", HOW_DO_YOU_WANT_TO_PAY_URI);
         });
 
-        for (const payByAccountEnabled of [1, 0]) {
-            for (const directorsToSign of [undefined, []]) {
-                it(`should allow returning applicants with ${directorsToSign ? "empty" : "missing"} session selection and pay by account ${payByAccountEnabled}`, async () => {
-                    dissolutionSession.directorsToSign = directorsToSign;
-                    when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
-                    when(sessionService.getDissolutionSession(anything())).thenReturn(dissolutionSession);
-                    when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
-                    when(
-                        paymentService.generatePaymentURL(TOKEN, dissolutionSession, anything(), anything())
-                    ).thenResolve(REDIRECT_URL);
+        for (const directorsToSign of [undefined, []]) {
+            it(`should allow returning applicants with ${directorsToSign ? "empty" : "missing"} session selection`, async () => {
+                dissolutionSession.directorsToSign = directorsToSign;
+                when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
+                when(sessionService.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
 
-                    await request(initApp(payByAccountEnabled))
-                        .post(PAYMENT_REVIEW_URI)
-                        .expect(StatusCodes.MOVED_TEMPORARILY)
-                        .expect("Location", payByAccountEnabled ? HOW_DO_YOU_WANT_TO_PAY_URI : REDIRECT_URL);
-                });
-            }
+                await request(initApp())
+                    .post(PAYMENT_REVIEW_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", HOW_DO_YOU_WANT_TO_PAY_URI);
+            });
         }
 
         it("should proceed to payment when no directors are persisted", async () => {

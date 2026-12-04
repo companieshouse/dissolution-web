@@ -61,9 +61,6 @@ export function initContainer(): Container {
 
     // Feature toggles
     container
-        .bind<number>(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED)
-        .toConstantValue(Number(getEnvOrThrow("PAY_BY_ACCOUNT_FEATURE_ENABLED")));
-    container
         .bind<boolean>(TYPES.FEATURE_FLAG_TRANSACTIONS_ENABLED)
         .toConstantValue(parseFeatureFlag(getEnvOrThrow("FEATURE_FLAG_TRANSACTIONS_ENABLED")));
 

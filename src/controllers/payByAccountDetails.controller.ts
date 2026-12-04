@@ -2,7 +2,6 @@ import { StatusCodes } from "http-status-codes";
 import { inject } from "inversify";
 import { controller, httpGet, httpPost, requestBody } from "inversify-express-utils";
 import { RedirectResult } from "inversify-express-utils/lib/results";
-import { NotFoundError } from "app/errors/notFoundError.error";
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PayByAccountDetailsFormModel from "app/models/form/payByAccountDetails.model";
@@ -45,7 +44,6 @@ export class PayByAccountDetailsController extends JourneyBaseController {
         @inject(DissolutionSessionMapper) private readonly mapper: DissolutionSessionMapper,
         @inject(PayByAccountService) private readonly payByAccountService: PayByAccountService,
         @inject(PaymentService) private readonly paymentService: PaymentService,
-        @inject(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED) private readonly PAY_BY_ACCOUNT_FEATURE_ENABLED: number,
         @inject(TYPES.CHS_URL) private readonly CHS_URL: string,
         @inject(JourneyPathService) readonly journeyPathService: JourneyPathService
     ) {
@@ -54,10 +52,6 @@ export class PayByAccountDetailsController extends JourneyBaseController {
 
     @httpGet("")
     public async get(): Promise<string | RedirectResult> {
-        if (!this.PAY_BY_ACCOUNT_FEATURE_ENABLED) {
-            throw new NotFoundError("Feature toggle not enabled");
-        }
-
         if (await this.isAlreadyPaid()) {
             return this.redirect(SEARCH_COMPANY_URI);
         }

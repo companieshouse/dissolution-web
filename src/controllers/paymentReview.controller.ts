@@ -35,7 +35,6 @@ export class PaymentReviewController extends JourneyBaseController {
         @inject(DissolutionService) private readonly dissolutionService: DissolutionService,
         @inject(PaymentService) private readonly paymentService: PaymentService,
         @inject(TransactionService) private readonly transactionService: TransactionService,
-        @inject(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED) private readonly PAY_BY_ACCOUNT_FEATURE_ENABLED: number,
         @inject(TYPES.CHS_URL) private readonly CHS_URL: string,
         @inject(JourneyPathService) readonly journeyPathService: JourneyPathService
     ) {
@@ -70,24 +69,7 @@ export class PaymentReviewController extends JourneyBaseController {
             return this.startTransactionPayment(token, dissolutionSession, dissolution.transaction_id);
         }
 
-        if (this.PAY_BY_ACCOUNT_FEATURE_ENABLED) {
-            return this.redirect(this.journeyPath(HOW_DO_YOU_WANT_TO_PAY_URI));
-        }
-
-        const paymentStateUUID: string = uuidv4();
-
-        const paymentRedirectURI = `${this.CHS_URL}${this.journeyPath(PAYMENT_CALLBACK_URI)}`;
-
-        const paymentURL: string = await this.paymentService.generatePaymentURL(
-            token,
-            dissolutionSession,
-            paymentStateUUID,
-            paymentRedirectURI
-        );
-
-        this.updateSession(dissolutionSession, paymentStateUUID);
-
-        return this.redirect(paymentURL);
+        return this.redirect(this.journeyPath(HOW_DO_YOU_WANT_TO_PAY_URI));
     }
 
     private async startTransactionPayment(
@@ -163,7 +145,7 @@ export class PaymentReviewController extends JourneyBaseController {
     private updateSession(
         dissolutionSession: DissolutionSession,
         paymentStateUUID: string,
-        paymentType?: PaymentType
+        paymentType: PaymentType
     ): void {
         const updatedSession: DissolutionSession = {
             ...dissolutionSession,

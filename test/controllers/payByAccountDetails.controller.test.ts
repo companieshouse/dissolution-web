@@ -95,18 +95,6 @@ describe("PayByAccountDetailsController", () => {
             when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolutionGetResponse);
         });
 
-        it("should reject with an error (if toggle is disabled)", async () => {
-            const app: Application = createApp(container => {
-                container.rebind(SessionService).toConstantValue(instance(sessionService));
-                container.rebind(DissolutionService).toConstantValue(instance(dissolutionService));
-                container.rebind(FormValidator).toConstantValue(instance(validator));
-                container.rebind(PayByAccountService).toConstantValue(instance(payByAccountService));
-                container.rebind(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED).toConstantValue(0);
-            });
-
-            await request(app).get(PAY_BY_ACCOUNT_DETAILS_URI).expect(StatusCodes.NOT_FOUND);
-        });
-
         it("should redirect to the search company page if the application has been paid for", async () => {
             dissolutionGetResponse.application_status = ApplicationStatus.PAID;
 
@@ -118,13 +106,12 @@ describe("PayByAccountDetailsController", () => {
                 .expect("Location", SEARCH_COMPANY_URI);
         });
 
-        it("should render the pay by account details page (if toggle is enabled)", async () => {
+        it("should render the pay by account details page", async () => {
             const app: Application = createApp(container => {
                 container.rebind(SessionService).toConstantValue(instance(sessionService));
                 container.rebind(DissolutionService).toConstantValue(instance(dissolutionService));
                 container.rebind(FormValidator).toConstantValue(instance(validator));
                 container.rebind(PayByAccountService).toConstantValue(instance(payByAccountService));
-                container.rebind(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED).toConstantValue(1);
             });
 
             const res = await request(app).get(PAY_BY_ACCOUNT_DETAILS_URI).expect(StatusCodes.OK);

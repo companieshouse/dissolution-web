@@ -4,7 +4,6 @@ import { controller, httpGet, httpPost, requestBody } from "inversify-express-ut
 import { RedirectResult } from "inversify-express-utils/lib/results";
 import { v4 as uuidv4 } from "uuid";
 
-import { NotFoundError } from "app/errors/notFoundError.error";
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentType from "app/models/dto/paymentType.enum";
@@ -34,7 +33,6 @@ export class HowDoYouWantToPayController extends JourneyBaseController {
         @inject(FormValidator) private validator: FormValidator,
         @inject(DissolutionService) private dissolutionService: DissolutionService,
         @inject(PaymentService) private paymentService: PaymentService,
-        @inject(TYPES.PAY_BY_ACCOUNT_FEATURE_ENABLED) private readonly PAY_BY_ACCOUNT_FEATURE_ENABLED: number,
         @inject(TYPES.CHS_URL) private readonly CHS_URL: string,
         @inject(JourneyPathService) readonly journeyPathService: JourneyPathService
     ) {
@@ -43,10 +41,6 @@ export class HowDoYouWantToPayController extends JourneyBaseController {
 
     @httpGet("")
     public async get(): Promise<string | RedirectResult> {
-        if (!this.PAY_BY_ACCOUNT_FEATURE_ENABLED) {
-            return Promise.reject(new NotFoundError("Feature toggle not enabled"));
-        }
-
         const dissolutionSession: DissolutionSession = this.sessionService.getDissolutionSession(
             this.httpContext.request
         )!;
