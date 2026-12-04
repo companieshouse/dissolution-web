@@ -12,6 +12,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPatchResponse from "app/models/dto/dissolutionPatchResponse";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
+import DissolutionTransactionPaymentPatchRequest from "app/models/dto/dissolutionTransactionPaymentPatchRequest";
 import { DissolutionApiClient } from "app/services/clients/dissolutionApi.client";
 
 import { generateAxiosError, generateAxiosResponse } from "test/fixtures/axios.fixtures";
@@ -375,6 +376,36 @@ describe("DissolutionApiClient", () => {
                         assert.equal(e.response.status, status);
                     }
                 });
+            });
+        });
+
+        describe("patchTransactionDissolutionPayment", () => {
+            const request: DissolutionTransactionPaymentPatchRequest = {
+                account_number: "1234567890",
+                paid_at: new Date(),
+            };
+
+            it("should PATCH the account payment to the payment endpoint", async () => {
+                patchStub = sinon.stub().resolves(generateAxiosResponse(undefined));
+                axiosInstance.patch = patchStub;
+
+                await client.patchTransactionDissolutionPaymentData(TOKEN, COMPANY_NUMBER, TRANSACTION_ID, request);
+
+                const [url, body, config] = patchStub.args[0];
+                assert.equal(url, `${BASE_URL}/payment`);
+                assert.equal(body, request);
+                assertOAuthConfig(config);
+            });
+
+            it("should propagate an error from the API when recording the account payment fails", async () => {
+                patchStub = sinon.stub().rejects(generateStatusError(StatusCodes.BAD_REQUEST));
+                axiosInstance.patch = patchStub;
+                try {
+                    await client.patchTransactionDissolutionPaymentData(TOKEN, COMPANY_NUMBER, TRANSACTION_ID, request);
+                    assert.fail();
+                } catch (e: any) {
+                    assert.equal(e.response.status, StatusCodes.BAD_REQUEST);
+                }
             });
         });
 

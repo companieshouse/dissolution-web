@@ -194,6 +194,35 @@ describe("DissolutionService", () => {
         });
     });
 
+    describe("addTransactionPayByAccountPaymentData", () => {
+        const COMPANY_NUMBER = "12345678";
+        const TRANSACTION_ID = "111111-222222-333333";
+        const ACCOUNT_NUMBER = "222222";
+        const req = { params: { companyNumber: COMPANY_NUMBER, transactionId: TRANSACTION_ID } } as any;
+
+        it("should send the account number and payment time to the transaction model payment endpoint", async () => {
+            const before: number = Date.now();
+            dissolutionSession.companyNumber = COMPANY_NUMBER;
+            when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
+
+            await dissolutionService.addTransactionPayByAccountPaymentData(
+                req,
+                COMPANY_NUMBER,
+                TRANSACTION_ID,
+                ACCOUNT_NUMBER
+            );
+
+            const [token, companyNumber, transactionId, body] = capture(
+                client.patchTransactionDissolutionPaymentData
+            ).last();
+            assert.equal(token, TOKEN);
+            assert.equal(companyNumber, COMPANY_NUMBER);
+            assert.equal(transactionId, TRANSACTION_ID);
+            assert.equal(body.account_number, ACCOUNT_NUMBER);
+            assert.isAtLeast(body.paid_at.getTime(), before);
+        });
+    });
+
     describe("approveDissolution", () => {
         const OFFICER_ID = "abc123";
         const IP_ADDRESS = "127.0.0.1";
