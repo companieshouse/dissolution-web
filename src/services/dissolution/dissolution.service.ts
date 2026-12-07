@@ -87,9 +87,7 @@ export default class DissolutionService {
         };
     }
 
-    public async getDissolutionPaymentSummary(dissolutionSession: DissolutionSession): Promise<PaymentSummary> {
-        const applicationReference: string = dissolutionSession.applicationReferenceNumber!;
-
+    public async getDissolutionPaymentSummary(applicationReference: string): Promise<PaymentSummary> {
         const dissolutionGetPaymentUIData: DissolutionGetPaymentUIData =
             await this.client.getDissolutionPaymentUIData(applicationReference);
 

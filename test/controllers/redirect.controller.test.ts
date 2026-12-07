@@ -586,6 +586,19 @@ describe("RedirectController", () => {
                             assert.equal(savedSession.paymentType, PaymentType.CREDIT_DEBIT_CARD);
                         });
 
+                        it("should keep an account payment type on the confirmation session if the user paid by account", async () => {
+                            dissolutionSession.paymentType = PaymentType.ACCOUNT;
+                            dissolution.created_by = USER_EMAIL;
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(true);
+
+                            await request(app())
+                                .get(REDIRECT_GATE_URI)
+                                .expect(StatusCodes.MOVED_TEMPORARILY)
+                                .expect("Location", withTransactionIdInPath(VIEW_FINAL_CONFIRMATION_URI));
+
+                            assert.equal(getSavedSession(session).paymentType, PaymentType.ACCOUNT);
+                        });
+
                         it("should not check the transaction status if user is not the applicant", async () => {
                             dissolution.directors = [
                                 { ...generateGetDirector(), email: USER_EMAIL, approved_at: "2020-07-01" },

@@ -39,6 +39,7 @@ import { ArgCaptor2 } from "ts-mockito/lib/capture/ArgCaptor";
 import PaymentType from "app/models/dto/paymentType.enum";
 import JourneyPathService from "app/services/session/journeyPath.service";
 import TransactionService from "app/services/transaction/transaction.service";
+import { getSavedSession } from "test/controllers/helpers/session.helper";
 
 mockCsrfMiddleware.restore();
 
@@ -146,9 +147,14 @@ describe("PayByAccountDetailsController", () => {
             dissolutionSession.transactionId = "transaction-id";
             const app: Application = initApp();
             const redirectUrl = "http://card-payment-ui-url";
-            when(paymentService.generatePaymentURL(TOKEN, dissolutionSession, anything(), anything())).thenResolve(
-                redirectUrl
-            );
+            when(
+                paymentService.generatePaymentURL(
+                    TOKEN,
+                    dissolutionGetResponse.application_reference,
+                    anything(),
+                    anything()
+                )
+            ).thenResolve(redirectUrl);
 
             await request(app)
                 .get(PAY_BY_ACCOUNT_CHANGE_PAYMENT_TYPE_URI)
@@ -156,14 +162,95 @@ describe("PayByAccountDetailsController", () => {
                 .expect("Location", redirectUrl);
 
             verify(transactionService.closeTransaction(anything(), anything())).never();
-            verify(paymentService.generatePaymentURL(TOKEN, dissolutionSession, anything(), anything())).once();
+            verify(
+                paymentService.generatePaymentURL(
+                    TOKEN,
+                    dissolutionGetResponse.application_reference,
+                    anything(),
+                    anything()
+                )
+            ).once();
+        });
+
+        describe("transaction model dissolution", () => {
+            const TRANSACTION_ID = "tx-123";
+
+            beforeEach(() => {
+                dissolutionGetResponse.transaction_id = TRANSACTION_ID;
+            });
+
+            it("should redirect to the search company page if the transaction has been closed", async () => {
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+
+                await request(initApp())
+                    .get(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", SEARCH_COMPANY_URI);
+            });
+
+            it("should render the pay by account details page if the transaction is closed pending payment", async () => {
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+
+                const res = await request(initApp()).get(PAY_BY_ACCOUNT_DETAILS_URI).expect(StatusCodes.OK);
+
+                assert.isTrue(new HtmlAssertHelper(res.text).hasText("h1", "Enter your details to pay by account"));
+            });
+
+            it("should not allow changing to pay by card once the transaction has been closed", async () => {
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+
+                await request(initApp())
+                    .get(PAY_BY_ACCOUNT_CHANGE_PAYMENT_TYPE_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", SEARCH_COMPANY_URI);
+
+                verify(transactionService.closeTransaction(anything(), anything())).never();
+                verify(sessionService.setDissolutionSession(anything(), anything())).never();
+            });
+
+            it("should change to pay by card by closing the transaction and starting a transaction payment session", async () => {
+                const paymentSessionUrl = "http://payments-api/payments";
+                const redirectUrl = "http://card-payment-ui-url";
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(paymentSessionUrl);
+                when(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        paymentSessionUrl,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                ).thenResolve(redirectUrl);
+
+                await request(initApp())
+                    .get(PAY_BY_ACCOUNT_CHANGE_PAYMENT_TYPE_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", redirectUrl);
+
+                verify(paymentService.generatePaymentURL(anything(), anything(), anything(), anything())).never();
+                assert.equal(getSavedSession(sessionService).paymentType, PaymentType.CREDIT_DEBIT_CARD);
+            });
         });
     });
 
     describe("POST request", () => {
+        const ACCOUNT_NUMBER = "1234567890";
         const form: PayByAccountDetailsFormModel = generatePayByAccountDetailsForm();
+        let dissolution: DissolutionGetResponse;
+        let confirmation: DissolutionConfirmation;
 
-        const dissolutionSession: DissolutionSession = generateDissolutionSession();
+        beforeEach(() => {
+            dissolution = generateDissolutionGetResponse();
+            dissolution.application_status = ApplicationStatus.PENDING_PAYMENT;
+            confirmation = generateDissolutionConfirmation();
+
+            when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
+            when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+            when(validator.validate(deepEqual(form), payByAccountDetailsSchema)).thenReturn(null);
+            when(payByAccountService.getAccountNumber(deepEqual(form))).thenResolve(ACCOUNT_NUMBER);
+            when(mapper.mapToDissolutionConfirmation(dissolution)).thenReturn(confirmation);
+        });
 
         it("should re-render the view with an error if validation fails", async () => {
             const error: ValidationErrors = generateValidationError("presenterId", "Some presenter ID error");
@@ -182,8 +269,7 @@ describe("PayByAccountDetailsController", () => {
         });
 
         it("should re-render the view with an error if validation passes but account does not exist", async () => {
-            when(validator.validate(deepEqual(form), payByAccountDetailsSchema)).thenReturn(null);
-            when(payByAccountService.getAccountNumber(form)).thenResolve();
+            when(payByAccountService.getAccountNumber(deepEqual(form))).thenResolve();
 
             const app: Application = initApp();
 
@@ -201,27 +287,129 @@ describe("PayByAccountDetailsController", () => {
             );
         });
 
-        it("should redirect to confirmation screen if validation passes and account exists", async () => {
-            try {
-                const dissolution: DissolutionGetResponse = generateDissolutionGetResponse();
-                const confirmation: DissolutionConfirmation = generateDissolutionConfirmation();
-
-                when(validator.validate(deepEqual(form), payByAccountDetailsSchema)).thenReturn(null);
-                when(payByAccountService.getAccountNumber(deepEqual(form))).thenResolve("1234567890");
-                when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
-                when(mapper.mapToDissolutionConfirmation(dissolution)).thenReturn(confirmation);
-
-                const app: Application = initApp();
-
-                await request(app)
+        describe("legacy dissolution", () => {
+            it("should record the account payment against the legacy payment endpoint and redirect to the confirmation screen", async () => {
+                await request(initApp())
                     .post(PAY_BY_ACCOUNT_DETAILS_URI)
                     .send(form)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
                     .expect("Location", VIEW_FINAL_CONFIRMATION_URI);
-            } catch (error) {
-                console.error(error);
-                throw error; // Rethrow the error to make the test fail
-            }
+
+                verify(dissolutionService.addPayByAccountPaymentData(dissolutionSession, ACCOUNT_NUMBER)).once();
+                verify(
+                    dissolutionService.addTransactionPayByAccountPaymentData(
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything()
+                    )
+                ).never();
+                verify(transactionService.closeTransaction(anything(), anything())).never();
+
+                const savedSession: DissolutionSession = getSavedSession(sessionService);
+                assert.equal(savedSession.paymentType, PaymentType.ACCOUNT);
+                assert.deepEqual(savedSession.confirmation, confirmation);
+                assert.isUndefined(savedSession.transactionId);
+            });
+
+            it("should redirect to the search company page if the application has already been paid for", async () => {
+                dissolution.application_status = ApplicationStatus.PAID;
+
+                await request(initApp())
+                    .post(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .send(form)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", SEARCH_COMPANY_URI);
+
+                verify(payByAccountService.getAccountNumber(anything())).never();
+                verify(dissolutionService.addPayByAccountPaymentData(anything(), anything())).never();
+            });
+        });
+
+        describe("transaction model dissolution", () => {
+            const TRANSACTION_ID = "tx-123";
+
+            beforeEach(() => {
+                dissolution.transaction_id = TRANSACTION_ID;
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
+            });
+
+            it("should record the account payment, then close the transaction and redirect to the confirmation screen", async () => {
+                await request(initApp())
+                    .post(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .send(form)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", VIEW_FINAL_CONFIRMATION_URI);
+
+                verify(
+                    dissolutionService.addTransactionPayByAccountPaymentData(
+                        anything(),
+                        dissolution.company_number,
+                        TRANSACTION_ID,
+                        ACCOUNT_NUMBER
+                    )
+                ).calledBefore(transactionService.closeTransaction(TOKEN, TRANSACTION_ID));
+                verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
+                verify(dissolutionService.addPayByAccountPaymentData(anything(), anything())).never();
+
+                const savedSession: DissolutionSession = getSavedSession(sessionService);
+                assert.equal(savedSession.paymentType, PaymentType.ACCOUNT);
+                assert.equal(savedSession.transactionId, TRANSACTION_ID);
+                assert.deepEqual(savedSession.confirmation, confirmation);
+            });
+
+            it("should not allow paying again once the transaction has been closed", async () => {
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+
+                await request(initApp())
+                    .post(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .send(form)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", SEARCH_COMPANY_URI);
+
+                verify(payByAccountService.getAccountNumber(anything())).never();
+                verify(
+                    dissolutionService.addTransactionPayByAccountPaymentData(
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything()
+                    )
+                ).never();
+                verify(transactionService.closeTransaction(anything(), anything())).never();
+            });
+
+            it("should return an error if the transaction still requires payment after paying by account", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(
+                    "http://payments-api/payments"
+                );
+
+                await request(initApp())
+                    .post(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .send(form)
+                    .expect(StatusCodes.INTERNAL_SERVER_ERROR);
+
+                verify(sessionService.setDissolutionSession(anything(), anything())).never();
+            });
+
+            it("should not close the transaction if recording the account payment fails", async () => {
+                when(
+                    dissolutionService.addTransactionPayByAccountPaymentData(
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything()
+                    )
+                ).thenReject(new Error("Bad request"));
+
+                await request(initApp())
+                    .post(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .send(form)
+                    .expect(StatusCodes.INTERNAL_SERVER_ERROR);
+
+                verify(transactionService.closeTransaction(anything(), anything())).never();
+            });
         });
     });
 });

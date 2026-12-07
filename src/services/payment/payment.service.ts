@@ -12,7 +12,6 @@ import PaymentApiClient from "../clients/paymentApi.client";
 import PaymentMapper from "app/mappers/payment/payment.mapper";
 import { TRANSACTION_PAYMENT_REFERENCE_PREFIX } from "app/constants/app.const";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
-import DissolutionSession from "app/models/session/dissolutionSession.model";
 import TYPES from "app/types";
 
 @provide(PaymentService)
@@ -28,12 +27,10 @@ export default class PaymentService {
 
     public async generatePaymentURL(
         token: string,
-        dissolutionSession: DissolutionSession,
+        applicationReferenceNumber: string,
         paymentStateUUID: string,
         paymentRedirectURI: string
     ): Promise<string> {
-        const applicationReferenceNumber: string = dissolutionSession.applicationReferenceNumber!;
-
         const paymentResource: string = `${this.DISSOLUTIONS_API_URL}/dissolution-request/${applicationReferenceNumber}/payment`;
 
         const createPaymentRequest: CreatePaymentRequest = this.mapper.mapToCreatePaymentRequest(

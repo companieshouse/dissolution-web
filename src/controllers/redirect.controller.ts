@@ -150,7 +150,6 @@ export class RedirectController extends JourneyBaseController {
 
             if (isPaid) {
                 session.confirmation = this.mapper.mapToDissolutionConfirmation(dissolution);
-                session.paymentType = PaymentType.CREDIT_DEBIT_CARD;
                 return { session, redirectUri: VIEW_FINAL_CONFIRMATION_URI };
             }
         }

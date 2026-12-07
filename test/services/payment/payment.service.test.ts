@@ -74,7 +74,7 @@ describe("PaymentService", () => {
 
             const paymentURL: string = await service.generatePaymentURL(
                 TOKEN,
-                dissolutionSession,
+                APP_REFERENCE,
                 createPaymentRequest.state,
                 anything()
             );
@@ -101,7 +101,7 @@ describe("PaymentService", () => {
             when(client.createPayment(TOKEN, createPaymentRequest)).thenResolve(paymentResponse);
 
             try {
-                await service.generatePaymentURL(TOKEN, dissolutionSession, createPaymentRequest.state, anything());
+                await service.generatePaymentURL(TOKEN, APP_REFERENCE, createPaymentRequest.state, anything());
                 assert.fail();
             } catch (err: any) {
                 assert.equal(err.message, "Payment session failed to create");

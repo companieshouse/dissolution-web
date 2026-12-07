@@ -19,15 +19,23 @@ import PaymentType from "app/models/dto/paymentType.enum";
 import HowDoYouWantToPayForm from "app/models/form/howDoYouWantToPay.model";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, SEARCH_COMPANY_URI } from "app/paths";
+import {
+    HOW_DO_YOU_WANT_TO_PAY_URI,
+    PAY_BY_ACCOUNT_URI,
+    PAYMENT_CALLBACK_URI,
+    REDIRECT_GATE_URI,
+    SEARCH_COMPANY_URI,
+} from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import SessionService from "app/services/session/session.service";
+import TransactionService from "app/services/transaction/transaction.service";
 import FormValidator from "app/utils/formValidator.util";
 
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
 import JourneyPathService from "app/services/session/journeyPath.service";
+import { getSavedSession } from "test/controllers/helpers/session.helper";
 
 mockCsrfMiddleware.restore();
 
@@ -35,6 +43,7 @@ describe("HowDoYouWantToPayController", () => {
     let dissolutionService: DissolutionService;
     let paymentService: PaymentService;
     let sessionService: SessionService;
+    let transactionService: TransactionService;
 
     const COMPANY_NUMBER = "ABC123";
     const REDIRECT_CARD_URL = "http://card-payment-ui-url";
@@ -47,6 +56,7 @@ describe("HowDoYouWantToPayController", () => {
         dissolutionService = mock(DissolutionService);
         paymentService = mock(PaymentService);
         sessionService = mock(SessionService);
+        transactionService = mock(TransactionService);
 
         dissolution = generateDissolutionGetResponse();
         dissolutionSession = generateDissolutionSession(COMPANY_NUMBER);
@@ -65,6 +75,7 @@ describe("HowDoYouWantToPayController", () => {
             container.rebind(DissolutionService).toConstantValue(instance(dissolutionService));
             container.rebind(SessionService).toConstantValue(instance(sessionService));
             container.rebind(PaymentService).toConstantValue(instance(paymentService));
+            container.rebind(TransactionService).toConstantValue(instance(transactionService));
             container.rebind(FormValidator).toConstantValue(instance(validator));
             container.rebind(JourneyPathService).toConstantValue({
                 journeyPath: (_req: any, pathTemplate: string) => pathTemplate,
@@ -171,6 +182,156 @@ describe("HowDoYouWantToPayController", () => {
             const updatedSession: DissolutionSession = sessionCaptor.last()[1];
 
             assert.equal(updatedSession.paymentType, PaymentType.ACCOUNT);
+        });
+    });
+
+    describe("transaction model dissolution", () => {
+        const TRANSACTION_ID = "tx-123";
+        const PAYMENT_SESSION_URL = "http://payments-api/payments";
+        let form: HowDoYouWantToPayForm;
+
+        beforeEach(() => {
+            dissolution.transaction_id = TRANSACTION_ID;
+            form = generateHowDoYouWantToPayForm();
+            when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+        });
+
+        it("should redirect to the search company page on GET if the transaction has been closed", async () => {
+            when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+
+            await request(initApp())
+                .get(HOW_DO_YOU_WANT_TO_PAY_URI)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", SEARCH_COMPANY_URI);
+        });
+
+        it("should not allow the payment type to be changed once the transaction has been closed", async () => {
+            when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+            form.paymentType = PaymentType.CREDIT_DEBIT_CARD;
+
+            await request(initApp())
+                .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                .send(form)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", SEARCH_COMPANY_URI);
+
+            verify(transactionService.closeTransaction(anything(), anything())).never();
+            verify(sessionService.setDissolutionSession(anything(), anything())).never();
+        });
+
+        it("should redirect to the account payment page without closing the transaction", async () => {
+            form.paymentType = PaymentType.ACCOUNT;
+
+            await request(initApp())
+                .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                .send(form)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", PAY_BY_ACCOUNT_URI);
+
+            verify(transactionService.closeTransaction(anything(), anything())).never();
+            assert.equal(getSavedSession(sessionService).paymentType, PaymentType.ACCOUNT);
+        });
+
+        describe("card payment", () => {
+            beforeEach(() => {
+                form.paymentType = PaymentType.CREDIT_DEBIT_CARD;
+            });
+
+            it("should close the transaction then start the transaction payment session", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(PAYMENT_SESSION_URL);
+                when(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        PAYMENT_SESSION_URL,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                ).thenResolve(REDIRECT_CARD_URL);
+
+                await request(initApp())
+                    .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                    .send(form)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", REDIRECT_CARD_URL);
+
+                verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).calledBefore(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        PAYMENT_SESSION_URL,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                );
+                verify(paymentService.generatePaymentURL(anything(), anything(), anything(), anything())).never();
+
+                const [, , , stateUUID, redirectUri] = capture(paymentService.generateTransactionPaymentURL).last();
+                const savedSession: DissolutionSession = getSavedSession(sessionService);
+
+                assert.equal(savedSession.paymentStateUUID, stateUUID);
+                assert.equal(savedSession.paymentType, PaymentType.CREDIT_DEBIT_CARD);
+                assert.include(redirectUri, PAYMENT_CALLBACK_URI);
+            });
+
+            it("should redirect to the redirect gate if the transaction no longer requires payment", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
+
+                await request(initApp())
+                    .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                    .send(form)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", REDIRECT_GATE_URI);
+
+                verify(
+                    paymentService.generateTransactionPaymentURL(
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything()
+                    )
+                ).never();
+            });
+
+            it("should not start a payment session if closing the transaction fails", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenReject(
+                    new Error("Failed to close transaction")
+                );
+
+                await request(initApp())
+                    .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                    .send(form)
+                    .expect(StatusCodes.INTERNAL_SERVER_ERROR);
+
+                verify(
+                    paymentService.generateTransactionPaymentURL(
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything(),
+                        anything()
+                    )
+                ).never();
+            });
+
+            it("should return an error if the payment session fails to create", async () => {
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(PAYMENT_SESSION_URL);
+                when(
+                    paymentService.generateTransactionPaymentURL(
+                        TOKEN,
+                        PAYMENT_SESSION_URL,
+                        TRANSACTION_ID,
+                        anything(),
+                        anything()
+                    )
+                ).thenReject(new Error("Payment session failed to create"));
+
+                await request(initApp())
+                    .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                    .send(form)
+                    .expect(StatusCodes.INTERNAL_SERVER_ERROR);
+            });
         });
     });
 });

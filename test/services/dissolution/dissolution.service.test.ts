@@ -151,7 +151,9 @@ describe("DissolutionService", () => {
             );
             when(paymentMapper.mapToPaymentSummary(dissolutionGetPaymentUIData)).thenReturn(paymentSummary);
 
-            const response: PaymentSummary = await dissolutionService.getDissolutionPaymentSummary(dissolutionSession);
+            const response: PaymentSummary = await dissolutionService.getDissolutionPaymentSummary(
+                dissolutionSession.applicationReferenceNumber!
+            );
 
             verify(client.getDissolutionPaymentUIData(dissolutionSession.applicationReferenceNumber!)).once();
 
