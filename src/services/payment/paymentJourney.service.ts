@@ -1,11 +1,13 @@
 import "reflect-metadata";
 
+import ApplicationLogger from "@companieshouse/structured-logging-node/lib/ApplicationLogger";
 import { Request } from "express";
 import { inject } from "inversify";
 import { provide } from "inversify-binding-decorators";
 
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import DissolutionService from "app/services/dissolution/dissolution.service";
@@ -23,15 +25,32 @@ export default class PaymentJourneyService {
         @inject(SessionService) private readonly sessionService: SessionService,
         @inject(DissolutionService) private readonly dissolutionService: DissolutionService,
         @inject(PaymentService) private readonly paymentService: PaymentService,
-        @inject(TransactionService) private readonly transactionService: TransactionService
+        @inject(TransactionService) private readonly transactionService: TransactionService,
+        @inject(ApplicationLogger) private readonly logger: ApplicationLogger
     ) {}
 
+    /**
+     * For a transaction model dissolution with an account payment recorded but a transaction that is not yet closed
+     * (closing failed after the payment was recorded), the transaction is closed here to complete the account payment.
+     */
     public async isAlreadyPaid(req: Request, dissolution: DissolutionGetResponse): Promise<boolean> {
-        if (dissolution.transaction_id) {
-            return this.transactionService.isTransactionPaid(this.getToken(req), dissolution.transaction_id);
+        const transactionId: Optional<string> = dissolution.transaction_id;
+
+        if (!transactionId) {
+            return dissolution.application_status === ApplicationStatus.PAID;
         }
 
-        return dissolution.application_status === ApplicationStatus.PAID;
+        const token: string = this.getToken(req);
+        const isPaid = await this.transactionService.isTransactionPaid(token, transactionId);
+        const isAccountPayment = dissolution.payment_method === PaymentMethod.ACCOUNT;
+
+        if (!isPaid && isAccountPayment) {
+            this.logger.info(`Completing account payment for transaction ${transactionId} that was not closed`);
+            await this.closeAccountPaidTransaction(token, transactionId);
+            return true;
+        }
+
+        return isPaid;
     }
 
     /**
@@ -63,6 +82,7 @@ export default class PaymentJourneyService {
         );
 
         if (!paymentSessionUrl) {
+            this.logger.error(`Transaction ${transactionId} closed without requiring a card payment`);
             return undefined;
         }
 
@@ -98,8 +118,12 @@ export default class PaymentJourneyService {
             accountNumber
         );
 
+        await this.closeAccountPaidTransaction(this.getToken(req), transactionId);
+    }
+
+    private async closeAccountPaidTransaction(token: string, transactionId: string): Promise<void> {
         const paymentSessionUrl: Optional<string> = await this.transactionService.closeTransaction(
-            this.getToken(req),
+            token,
             transactionId
         );
 

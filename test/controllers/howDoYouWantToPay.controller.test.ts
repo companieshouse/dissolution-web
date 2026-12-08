@@ -283,6 +283,7 @@ describe("HowDoYouWantToPayController", () => {
                     .expect(StatusCodes.MOVED_TEMPORARILY)
                     .expect("Location", REDIRECT_GATE_URI);
 
+                verify(sessionService.setDissolutionSession(anything(), anything())).never();
                 verify(
                     paymentService.generateTransactionPaymentURL(
                         anything(),

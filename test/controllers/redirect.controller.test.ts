@@ -18,6 +18,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentStatus from "app/models/dto/paymentStatus.enum";
 import DissolutionApprovalModel from "app/models/form/dissolutionApproval.model";
 import DissolutionConfirmation from "app/models/session/dissolutionConfirmation.model";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentType from "app/models/dto/paymentType.enum";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import {
@@ -586,8 +587,8 @@ describe("RedirectController", () => {
                             assert.equal(savedSession.paymentType, PaymentType.CREDIT_DEBIT_CARD);
                         });
 
-                        it("should keep an account payment type on the confirmation session if the user paid by account", async () => {
-                            dissolutionSession.paymentType = PaymentType.ACCOUNT;
+                        it("should set an account payment type on the confirmation session if the user paid by account", async () => {
+                            dissolution.payment_method = PaymentMethod.ACCOUNT;
                             dissolution.created_by = USER_EMAIL;
                             when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(true);
 

@@ -1,9 +1,11 @@
+import ApplicationLogger from "@companieshouse/structured-logging-node/lib/ApplicationLogger";
 import { assert } from "chai";
 import { Request } from "express";
 import { anything, instance, mock, verify, when } from "ts-mockito";
 
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
@@ -39,7 +41,8 @@ describe("PaymentJourneyService", () => {
             instance(sessionService),
             instance(dissolutionService),
             instance(paymentService),
-            instance(transactionService)
+            instance(transactionService),
+            instance(mock(ApplicationLogger))
         );
 
         dissolution = generateDissolutionGetResponse();
@@ -98,6 +101,26 @@ describe("PaymentJourneyService", () => {
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
 
             assert.isFalse(await service.isAlreadyPaid(req, dissolution));
+            verify(transactionService.closeTransaction(anything(), anything())).never();
+        });
+
+        it("should close the transaction to complete an account payment if it was recorded but not closed", async () => {
+            dissolution.transaction_id = TRANSACTION_ID;
+            dissolution.payment_method = PaymentMethod.ACCOUNT;
+            when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+            when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
+
+            assert.isTrue(await service.isAlreadyPaid(req, dissolution));
+            verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
+        });
+
+        it("should not close the transaction again if it is already paid", async () => {
+            dissolution.transaction_id = TRANSACTION_ID;
+            dissolution.payment_method = PaymentMethod.ACCOUNT;
+            when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
+
+            assert.isTrue(await service.isAlreadyPaid(req, dissolution));
+            verify(transactionService.closeTransaction(anything(), anything())).never();
         });
     });
 });

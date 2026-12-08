@@ -7,6 +7,7 @@ import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentStatus from "app/models/dto/paymentStatus.enum";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentType from "app/models/dto/paymentType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
@@ -150,6 +151,10 @@ export class RedirectController extends JourneyBaseController {
 
             if (isPaid) {
                 session.confirmation = this.mapper.mapToDissolutionConfirmation(dissolution);
+                session.paymentType =
+                    dissolution.payment_method === PaymentMethod.ACCOUNT
+                        ? PaymentType.ACCOUNT
+                        : PaymentType.CREDIT_DEBIT_CARD;
                 return { session, redirectUri: VIEW_FINAL_CONFIRMATION_URI };
             }
         }

@@ -61,8 +61,8 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
     }
 
     /**
-     * Starts a card payment, saving the payment state to the session so the payment
-     * callback can be verified, and returns where to redirect the user after payment.
+     * Starts a card payment, saving the payment state to the session so the payment callback can be verified,
+     * and returns where to redirect the user. If no payment is required the session is left untouched.
      */
     protected async startCardPayment(
         dissolution: DissolutionGetResponse,
@@ -77,9 +77,13 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
             `${this.CHS_URL}${this.journeyPath(PAYMENT_CALLBACK_URI)}`
         );
 
+        if (!paymentURL) {
+            return this.journeyPath(REDIRECT_GATE_URI);
+        }
+
         this.saveSession({ ...dissolutionSession, paymentStateUUID, paymentType: PaymentType.CREDIT_DEBIT_CARD });
 
-        return paymentURL ?? this.journeyPath(REDIRECT_GATE_URI);
+        return paymentURL;
     }
 
     protected saveSession(dissolutionSession: DissolutionSession): void {
