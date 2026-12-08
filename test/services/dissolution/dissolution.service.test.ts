@@ -151,7 +151,9 @@ describe("DissolutionService", () => {
             );
             when(paymentMapper.mapToPaymentSummary(dissolutionGetPaymentUIData)).thenReturn(paymentSummary);
 
-            const response: PaymentSummary = await dissolutionService.getDissolutionPaymentSummary(dissolutionSession);
+            const response: PaymentSummary = await dissolutionService.getDissolutionPaymentSummary(
+                dissolutionSession.applicationReferenceNumber!
+            );
 
             verify(client.getDissolutionPaymentUIData(dissolutionSession.applicationReferenceNumber!)).once();
 
@@ -191,6 +193,21 @@ describe("DissolutionService", () => {
                     dissolutionPaymentPatchRequest
                 )
             ).once();
+        });
+    });
+
+    describe("getApplicationReference", () => {
+        it("should return the legacy application reference for a legacy dissolution", () => {
+            assert.equal(
+                dissolutionService.getApplicationReference(dissolutionGetResponse),
+                dissolutionGetResponse.application_reference
+            );
+        });
+
+        it("should return the transaction id for a transaction model dissolution", () => {
+            dissolutionGetResponse.transaction_id = "123456-123456-123456";
+
+            assert.equal(dissolutionService.getApplicationReference(dissolutionGetResponse), "123456-123456-123456");
         });
     });
 
