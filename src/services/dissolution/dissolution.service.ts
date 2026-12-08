@@ -114,6 +114,18 @@ export default class DissolutionService {
         return await this.client.patchDissolutionPaymentData(applicationReference, dissolutionPaymentPatchRequest);
     }
 
+    public async addTransactionPayByAccountPaymentData(
+        token: string,
+        companyNumber: string,
+        transactionId: string,
+        accountNumber: string
+    ): Promise<void> {
+        await this.client.patchTransactionDissolutionPaymentData(token, companyNumber, transactionId, {
+            account_number: accountNumber,
+            paid_at: new Date(),
+        });
+    }
+
     public async approveDissolution(req: Request, dissolution: DissolutionSession, ipAddress: string): Promise<void> {
         const token: string = this.session.getAccessToken(req);
         const body: DissolutionPatchRequest = this.dissolutionRequestMapper.mapToDissolutionPatchRequest(
