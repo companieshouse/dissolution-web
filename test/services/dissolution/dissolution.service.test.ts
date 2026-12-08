@@ -196,19 +196,31 @@ describe("DissolutionService", () => {
         });
     });
 
+    describe("getApplicationReference", () => {
+        it("should return the legacy application reference for a legacy dissolution", () => {
+            assert.equal(
+                dissolutionService.getApplicationReference(dissolutionGetResponse),
+                dissolutionGetResponse.application_reference
+            );
+        });
+
+        it("should return the transaction id for a transaction model dissolution", () => {
+            dissolutionGetResponse.transaction_id = "123456-123456-123456";
+
+            assert.equal(dissolutionService.getApplicationReference(dissolutionGetResponse), "123456-123456-123456");
+        });
+    });
+
     describe("addTransactionPayByAccountPaymentData", () => {
         const COMPANY_NUMBER = "12345678";
         const TRANSACTION_ID = "111111-222222-333333";
         const ACCOUNT_NUMBER = "222222";
-        const req = { params: { companyNumber: COMPANY_NUMBER, transactionId: TRANSACTION_ID } } as any;
 
         it("should send the account number and payment time to the transaction model payment endpoint", async () => {
             const before: number = Date.now();
-            dissolutionSession.companyNumber = COMPANY_NUMBER;
-            when(sessionService.getAccessToken(anything())).thenReturn(TOKEN);
 
             await dissolutionService.addTransactionPayByAccountPaymentData(
-                req,
+                TOKEN,
                 COMPANY_NUMBER,
                 TRANSACTION_ID,
                 ACCOUNT_NUMBER

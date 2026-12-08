@@ -48,7 +48,8 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
 
     @httpPost("")
     public async post(@requestBody() body: HowDoYouWantToPayFormModel): Promise<string | RedirectResult> {
-        const { dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext = await this.getPaymentContext();
+        const { token, dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext =
+            await this.getPaymentContext();
 
         if (isAlreadyPaid) {
             return this.redirect(SEARCH_COMPANY_URI);
@@ -62,11 +63,14 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
         const updatedSession = { ...dissolutionSession, howDoYouWantToPayForm: body };
 
         if (body.paymentType === PaymentType.ACCOUNT) {
-            this.saveSession({ ...updatedSession, paymentType: PaymentType.ACCOUNT });
+            this.sessionService.setDissolutionSession(this.httpContext.request, {
+                ...updatedSession,
+                paymentType: PaymentType.ACCOUNT,
+            });
             return this.redirect(this.journeyPath(PAY_BY_ACCOUNT_URI));
         }
 
-        return this.redirect(await this.startCardPayment(dissolution, updatedSession));
+        return this.redirect(await this.startCardPayment(token, dissolution, updatedSession));
     }
 
     private async renderView(

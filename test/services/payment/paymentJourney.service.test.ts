@@ -1,6 +1,5 @@
 import ApplicationLogger from "@companieshouse/structured-logging-node/lib/ApplicationLogger";
 import { assert } from "chai";
-import { Request } from "express";
 import { anything, instance, mock, verify, when } from "ts-mockito";
 
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
@@ -10,7 +9,6 @@ import DissolutionSession from "app/models/session/dissolutionSession.model";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
-import SessionService from "app/services/session/session.service";
 import TransactionService from "app/services/transaction/transaction.service";
 
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
@@ -20,9 +18,6 @@ describe("PaymentJourneyService", () => {
     const TRANSACTION_ID = "tx-123";
     const ACCOUNT_NUMBER = "1234567890";
 
-    const req = {} as Request;
-
-    let sessionService: SessionService;
     let dissolutionService: DissolutionService;
     let paymentService: PaymentService;
     let transactionService: TransactionService;
@@ -32,13 +27,10 @@ describe("PaymentJourneyService", () => {
     let dissolutionSession: DissolutionSession;
 
     beforeEach(() => {
-        sessionService = mock(SessionService);
-        when(sessionService.getAccessToken(req)).thenReturn(TOKEN);
         dissolutionService = mock(DissolutionService);
         paymentService = mock(PaymentService);
         transactionService = mock(TransactionService);
         service = new PaymentJourneyService(
-            instance(sessionService),
             instance(dissolutionService),
             instance(paymentService),
             instance(transactionService),
@@ -51,7 +43,7 @@ describe("PaymentJourneyService", () => {
 
     describe("payByAccount", () => {
         it("should use the legacy payment endpoint for a legacy dissolution", async () => {
-            await service.payByAccount(req, dissolution, dissolutionSession, ACCOUNT_NUMBER);
+            await service.payByAccount(TOKEN, dissolution, dissolutionSession, ACCOUNT_NUMBER);
 
             verify(dissolutionService.addPayByAccountPaymentData(dissolutionSession, ACCOUNT_NUMBER)).once();
             verify(transactionService.closeTransaction(anything(), anything())).never();
@@ -61,11 +53,11 @@ describe("PaymentJourneyService", () => {
             dissolution.transaction_id = TRANSACTION_ID;
             when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
 
-            await service.payByAccount(req, dissolution, dissolutionSession, ACCOUNT_NUMBER);
+            await service.payByAccount(TOKEN, dissolution, dissolutionSession, ACCOUNT_NUMBER);
 
             verify(
                 dissolutionService.addTransactionPayByAccountPaymentData(
-                    req,
+                    TOKEN,
                     dissolution.company_number,
                     TRANSACTION_ID,
                     ACCOUNT_NUMBER
@@ -79,7 +71,7 @@ describe("PaymentJourneyService", () => {
             when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve("http://payments-api");
 
             try {
-                await service.payByAccount(req, dissolution, dissolutionSession, ACCOUNT_NUMBER);
+                await service.payByAccount(TOKEN, dissolution, dissolutionSession, ACCOUNT_NUMBER);
                 assert.fail();
             } catch (err: any) {
                 assert.include(err.message, "still requires payment");
@@ -91,7 +83,7 @@ describe("PaymentJourneyService", () => {
         it("should use the application status for a legacy dissolution", async () => {
             dissolution.application_status = ApplicationStatus.PAID;
 
-            assert.isTrue(await service.isAlreadyPaid(req, dissolution));
+            assert.isTrue(await service.isAlreadyPaid(TOKEN, dissolution));
             verify(transactionService.isTransactionPaid(anything(), anything())).never();
         });
 
@@ -100,7 +92,7 @@ describe("PaymentJourneyService", () => {
             dissolution.application_status = ApplicationStatus.PAID;
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
 
-            assert.isFalse(await service.isAlreadyPaid(req, dissolution));
+            assert.isFalse(await service.isAlreadyPaid(TOKEN, dissolution));
             verify(transactionService.closeTransaction(anything(), anything())).never();
         });
 
@@ -110,7 +102,7 @@ describe("PaymentJourneyService", () => {
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
             when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
 
-            assert.isTrue(await service.isAlreadyPaid(req, dissolution));
+            assert.isTrue(await service.isAlreadyPaid(TOKEN, dissolution));
             verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
         });
 
@@ -119,7 +111,7 @@ describe("PaymentJourneyService", () => {
             dissolution.payment_method = PaymentMethod.ACCOUNT;
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
 
-            assert.isTrue(await service.isAlreadyPaid(req, dissolution));
+            assert.isTrue(await service.isAlreadyPaid(TOKEN, dissolution));
             verify(transactionService.closeTransaction(anything(), anything())).never();
         });
     });

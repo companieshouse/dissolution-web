@@ -12,6 +12,7 @@ import JourneyPathService from "app/services/session/journeyPath.service";
 import SessionService from "app/services/session/session.service";
 
 export interface PaymentContext {
+    token: string;
     dissolutionSession: DissolutionSession;
     dissolution: DissolutionGetResponse;
     isAlreadyPaid: boolean;
@@ -32,22 +33,20 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
     }
 
     protected async getPaymentContext(): Promise<PaymentContext> {
-        const dissolutionSession: DissolutionSession = this.getDissolutionSession();
-        const dissolution: DissolutionGetResponse = await this.getDissolution(dissolutionSession);
-        const isAlreadyPaid: boolean = await this.paymentJourneyService.isAlreadyPaid(
-            this.httpContext.request,
-            dissolution
-        );
-
-        return { dissolutionSession, dissolution, isAlreadyPaid };
-    }
-
-    protected getDissolutionSession(): DissolutionSession {
-        return this.sessionService.getDissolutionSession(this.httpContext.request)!;
-    }
-
-    protected async getDissolution(dissolutionSession: DissolutionSession): Promise<DissolutionGetResponse> {
         const token: string = this.sessionService.getAccessToken(this.httpContext.request);
+        const dissolutionSession: DissolutionSession = this.sessionService.getDissolutionSession(
+            this.httpContext.request
+        )!;
+        const dissolution: DissolutionGetResponse = await this.getDissolution(token, dissolutionSession);
+        const isAlreadyPaid: boolean = await this.paymentJourneyService.isAlreadyPaid(token, dissolution);
+
+        return { token, dissolutionSession, dissolution, isAlreadyPaid };
+    }
+
+    protected async getDissolution(
+        token: string,
+        dissolutionSession: DissolutionSession
+    ): Promise<DissolutionGetResponse> {
         const dissolution: Optional<DissolutionGetResponse> = await this.dissolutionService.getDissolution(
             token,
             dissolutionSession
@@ -65,13 +64,14 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
      * and returns where to redirect the user. If no payment is required the session is left untouched.
      */
     protected async startCardPayment(
+        token: string,
         dissolution: DissolutionGetResponse,
         dissolutionSession: DissolutionSession
     ): Promise<string> {
         const paymentStateUUID: string = uuidv4();
 
         const paymentURL: Optional<string> = await this.paymentJourneyService.startCardPayment(
-            this.httpContext.request,
+            token,
             dissolution,
             paymentStateUUID,
             `${this.CHS_URL}${this.journeyPath(PAYMENT_CALLBACK_URI)}`
@@ -81,12 +81,12 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
             return this.journeyPath(REDIRECT_GATE_URI);
         }
 
-        this.saveSession({ ...dissolutionSession, paymentStateUUID, paymentType: PaymentType.CREDIT_DEBIT_CARD });
+        this.sessionService.setDissolutionSession(this.httpContext.request, {
+            ...dissolutionSession,
+            paymentStateUUID,
+            paymentType: PaymentType.CREDIT_DEBIT_CARD,
+        });
 
         return paymentURL;
-    }
-
-    protected saveSession(dissolutionSession: DissolutionSession): void {
-        this.sessionService.setDissolutionSession(this.httpContext.request, dissolutionSession);
     }
 }

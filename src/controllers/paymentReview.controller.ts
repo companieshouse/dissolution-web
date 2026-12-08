@@ -35,10 +35,7 @@ export class PaymentReviewController extends PaymentJourneyBaseController {
             return this.redirect(SEARCH_COMPANY_URI);
         }
 
-        const { transaction_id, company_number, company_name, application_reference } = dissolution;
-        const paymentSummary: PaymentSummary = transaction_id
-            ? this.dissolutionService.getTransactionDissolutionPaymentSummary(company_number, company_name)
-            : await this.dissolutionService.getDissolutionPaymentSummary(application_reference);
+        const paymentSummary: PaymentSummary = await this.paymentJourneyService.getPaymentSummary(dissolution);
 
         const viewModel: ViewModel = { paymentSummary };
 

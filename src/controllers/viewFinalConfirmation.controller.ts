@@ -45,7 +45,7 @@ export class ViewFinalConfirmationController extends BaseController {
         );
 
         const viewModel: ViewModel = {
-            applicationReferenceNumber: dissolution!.transaction_id ?? this.getApplicationReferenceNumber(),
+            applicationReferenceNumber: this.dissolutionService.getApplicationReference(dissolution!),
             companyNumber: dissolution!.company_number,
             companyName: dissolution!.company_name,
             officerType: dissolutionSession.officerType!,
@@ -55,9 +55,5 @@ export class ViewFinalConfirmationController extends BaseController {
         };
 
         return super.render("view-final-confirmation", viewModel);
-    }
-
-    private getApplicationReferenceNumber(): string {
-        return this.sessionService.getDissolutionSession(this.httpContext.request)!.applicationReferenceNumber!;
     }
 }

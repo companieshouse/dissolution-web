@@ -87,6 +87,14 @@ export default class DissolutionService {
         };
     }
 
+    /**
+     * The reference shown to the user: the transaction id for a transaction model dissolution,
+     * otherwise the legacy application reference.
+     */
+    public getApplicationReference(dissolution: DissolutionGetResponse): string {
+        return dissolution.transaction_id ?? dissolution.application_reference;
+    }
+
     public async getDissolutionPaymentSummary(applicationReference: string): Promise<PaymentSummary> {
         const dissolutionGetPaymentUIData: DissolutionGetPaymentUIData =
             await this.client.getDissolutionPaymentUIData(applicationReference);
@@ -107,12 +115,11 @@ export default class DissolutionService {
     }
 
     public async addTransactionPayByAccountPaymentData(
-        req: Request,
+        token: string,
         companyNumber: string,
         transactionId: string,
         accountNumber: string
     ): Promise<void> {
-        const token: string = this.session.getAccessToken(req);
         await this.client.patchTransactionDissolutionPaymentData(token, companyNumber, transactionId, {
             account_number: accountNumber,
             paid_at: new Date(),

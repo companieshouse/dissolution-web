@@ -56,18 +56,20 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
 
     @httpGet("/change-payment-type")
     public async changePaymentType(): Promise<RedirectResult> {
-        const { dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext = await this.getPaymentContext();
+        const { token, dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext =
+            await this.getPaymentContext();
 
         if (isAlreadyPaid) {
             return this.redirect(SEARCH_COMPANY_URI);
         }
 
-        return this.redirect(await this.startCardPayment(dissolution, dissolutionSession));
+        return this.redirect(await this.startCardPayment(token, dissolution, dissolutionSession));
     }
 
     @httpPost("")
     public async post(@requestBody() form: PayByAccountDetailsFormModel): Promise<string | RedirectResult> {
-        const { dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext = await this.getPaymentContext();
+        const { token, dissolutionSession, dissolution, isAlreadyPaid }: PaymentContext =
+            await this.getPaymentContext();
 
         if (isAlreadyPaid) {
             return this.redirect(SEARCH_COMPANY_URI);
@@ -83,19 +85,14 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
             return this.renderView(form, { presenterAuthCode: this.ERROR_INCORRECT_CREDENTIALS });
         }
 
-        await this.paymentJourneyService.payByAccount(
-            this.httpContext.request,
-            dissolution,
-            dissolutionSession,
-            accountNumber
-        );
+        await this.paymentJourneyService.payByAccount(token, dissolution, dissolutionSession, accountNumber);
 
-        const paidDissolution: DissolutionGetResponse = await this.getDissolution(dissolutionSession);
+        const paidDissolution: DissolutionGetResponse = await this.getDissolution(token, dissolutionSession);
         const transactionId: Optional<string> = paidDissolution.transaction_id;
 
-        this.saveSession({
+        this.sessionService.setDissolutionSession(this.httpContext.request, {
             ...dissolutionSession,
-            ...(transactionId && { transactionId }),
+            transactionId,
             paymentType: PaymentType.ACCOUNT,
             confirmation: this.mapper.mapToDissolutionConfirmation(paidDissolution),
         });
