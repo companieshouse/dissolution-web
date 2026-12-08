@@ -13,6 +13,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPatchResponse from "app/models/dto/dissolutionPatchResponse";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
+import DissolutionTransactionPaymentPatchRequest from "app/models/dto/dissolutionTransactionPaymentPatchRequest";
 import Optional from "app/models/optional";
 import TYPES from "app/types";
 
@@ -199,6 +200,19 @@ export class DissolutionApiClient {
     ): Promise<void> {
         await this.axios.patch(
             this.generateTxModelUrlForSignatories(companyNumber, transactionId, officerId),
+            body,
+            this.generateConfigForOAuth(token)
+        );
+    }
+
+    public async patchTransactionDissolutionPaymentData(
+        token: string,
+        companyNumber: string,
+        transactionId: string,
+        body: DissolutionTransactionPaymentPatchRequest
+    ): Promise<void> {
+        await this.axios.patch(
+            this.generateTxModelUrl(companyNumber, transactionId, "payment"),
             body,
             this.generateConfigForOAuth(token)
         );

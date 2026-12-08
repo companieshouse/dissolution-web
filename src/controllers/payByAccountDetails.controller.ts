@@ -6,6 +6,7 @@ import { RedirectResult } from "inversify-express-utils/lib/results";
 import PaymentJourneyBaseController from "app/controllers/PaymentJourneyBase.controller";
 import DissolutionSessionMapper from "app/mappers/session/dissolutionSession.mapper";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
+import PaymentType from "app/models/dto/paymentType.enum";
 import PayByAccountDetailsFormModel from "app/models/form/payByAccountDetails.model";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
@@ -59,11 +60,22 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
+        if (await this.isAlreadyPaid(dissolution)) {
+            return this.redirect(SEARCH_COMPANY_URI);
+        }
+
         return this.redirect(await this.startCardPayment(dissolution, dissolutionSession));
     }
 
     @httpPost("")
     public async post(@requestBody() form: PayByAccountDetailsFormModel): Promise<string | RedirectResult> {
+        const dissolutionSession: DissolutionSession = this.getDissolutionSession();
+        const dissolution: DissolutionGetResponse = await this.getDissolution();
+
+        if (await this.isAlreadyPaid(dissolution)) {
+            return this.redirect(SEARCH_COMPANY_URI);
+        }
+
         const errors: Optional<ValidationErrors> = this.validator.validate(form, payByAccountDetailsSchema);
         if (errors) {
             return this.renderView(form, errors);
@@ -74,18 +86,19 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
             return this.renderView(form, { presenterAuthCode: this.ERROR_INCORRECT_CREDENTIALS });
         }
 
-        const dissolutionSession: DissolutionSession = this.getDissolutionSession();
+        await this.paymentJourneyService.payByAccount(this.getToken(), dissolution, dissolutionSession, accountNumber);
 
-        await this.dissolutionService.addPayByAccountPaymentData(dissolutionSession, accountNumber);
-
-        const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const paidDissolution: DissolutionGetResponse = await this.getDissolution();
+        const transactionId: Optional<string> = paidDissolution.transaction_id;
 
         this.sessionService.setDissolutionSession(this.httpContext.request, {
             ...dissolutionSession,
-            confirmation: this.mapper.mapToDissolutionConfirmation(dissolution),
+            transactionId,
+            paymentType: PaymentType.ACCOUNT,
+            confirmation: this.mapper.mapToDissolutionConfirmation(paidDissolution),
         });
 
-        return this.redirect(this.journeyPath(VIEW_FINAL_CONFIRMATION_URI));
+        return this.redirect(this.journeyPath(VIEW_FINAL_CONFIRMATION_URI, { transactionId }));
     }
 
     private async renderView(data?: PayByAccountDetailsFormModel, errors?: ValidationErrors): Promise<string> {

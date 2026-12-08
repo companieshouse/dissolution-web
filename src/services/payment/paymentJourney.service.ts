@@ -6,8 +6,10 @@ import { provide } from "inversify-binding-decorators";
 
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentSummary from "app/models/dto/paymentSummary";
 import Optional from "app/models/optional";
+import DissolutionSession from "app/models/session/dissolutionSession.model";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import TransactionService from "app/services/transaction/transaction.service";
@@ -36,12 +38,27 @@ export default class PaymentJourneyService {
         return this.dissolutionService.getDissolutionPaymentSummary(dissolution.application_reference);
     }
 
+    /**
+     * For a transaction model dissolution with an account payment recorded but a transaction that is not yet closed
+     * (closing failed after the payment was recorded), the transaction is closed here to complete the account payment.
+     */
     public async isAlreadyPaid(token: string, dissolution: DissolutionGetResponse): Promise<boolean> {
-        if (dissolution.transaction_id) {
-            return this.transactionService.isTransactionPaid(token, dissolution.transaction_id);
+        const transactionId: Optional<string> = dissolution.transaction_id;
+
+        if (!transactionId) {
+            return dissolution.application_status === ApplicationStatus.PAID;
         }
 
-        return dissolution.application_status === ApplicationStatus.PAID;
+        const isPaid = await this.transactionService.isTransactionPaid(token, transactionId);
+        const isAccountPayment = dissolution.payment_method === PaymentMethod.ACCOUNT;
+
+        if (!isPaid && isAccountPayment) {
+            this.logger.info(`Completing account payment for transaction ${transactionId} that was not closed`);
+            await this.closeAccountPaidTransaction(token, transactionId);
+            return true;
+        }
+
+        return isPaid;
     }
 
     /**
@@ -83,5 +100,42 @@ export default class PaymentJourneyService {
             paymentStateUUID,
             paymentRedirectURI
         );
+    }
+
+    /**
+     * For a transaction model dissolution, recording the account payment removes the costs from the transaction,
+     * so closing it no longer requires payment and files the dissolution.
+     */
+    public async payByAccount(
+        token: string,
+        dissolution: DissolutionGetResponse,
+        dissolutionSession: DissolutionSession,
+        accountNumber: string
+    ): Promise<void> {
+        const transactionId: Optional<string> = dissolution.transaction_id;
+
+        if (!transactionId) {
+            return this.dissolutionService.addPayByAccountPaymentData(dissolutionSession, accountNumber);
+        }
+
+        await this.dissolutionService.addTransactionPayByAccountPaymentData(
+            token,
+            dissolution.company_number,
+            transactionId,
+            accountNumber
+        );
+
+        await this.closeAccountPaidTransaction(token, transactionId);
+    }
+
+    private async closeAccountPaidTransaction(token: string, transactionId: string): Promise<void> {
+        const paymentSessionUrl: Optional<string> = await this.transactionService.closeTransaction(
+            token,
+            transactionId
+        );
+
+        if (paymentSessionUrl) {
+            throw new Error(`Transaction ${transactionId} still requires payment after paying by account`);
+        }
     }
 }
