@@ -160,6 +160,33 @@ describe("HowDoYouWantToPayController", () => {
             assert.isDefined(updatedSession.paymentStateUUID);
         });
 
+        it("should save the form and redirect to the redirect gate if the transaction no longer requires a card payment", async () => {
+            const form: HowDoYouWantToPayForm = generateHowDoYouWantToPayForm();
+            form.paymentType = PaymentType.CREDIT_DEBIT_CARD;
+
+            dissolution.transaction_id = "tx-123";
+            when(transactionService.isTransactionPaid(TOKEN, "tx-123")).thenResolve(false);
+            when(transactionService.closeTransaction(TOKEN, "tx-123")).thenResolve(undefined);
+
+            const app = initApp();
+
+            await request(app)
+                .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                .send(form)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", REDIRECT_GATE_URI);
+
+            verify(sessionService.setDissolutionSession(anything(), anything())).once();
+
+            const sessionCaptor: ArgCaptor2<Request, DissolutionSession> = capture<Request, DissolutionSession>(
+                sessionService.setDissolutionSession
+            );
+            const updatedSession: DissolutionSession = sessionCaptor.last()[1];
+
+            assert.deepEqual(updatedSession.howDoYouWantToPayForm, form);
+            assert.isUndefined(updatedSession.paymentStateUUID);
+        });
+
         it("should redirect to the account payment page when the account payment type is selected", async () => {
             const form: HowDoYouWantToPayForm = generateHowDoYouWantToPayForm();
             form.paymentType = PaymentType.ACCOUNT;

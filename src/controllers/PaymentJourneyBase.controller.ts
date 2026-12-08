@@ -64,6 +64,7 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         );
 
         if (!paymentURL) {
+            this.sessionService.setDissolutionSession(this.httpContext.request, dissolutionSession);
             return this.journeyPath(REDIRECT_GATE_URI);
         }
 
