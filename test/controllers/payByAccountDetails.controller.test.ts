@@ -23,6 +23,7 @@ import ValidationErrors from "app/models/view/validationErrors.model";
 import {
     PAY_BY_ACCOUNT_CHANGE_PAYMENT_TYPE_URI,
     PAY_BY_ACCOUNT_DETAILS_URI,
+    REDIRECT_GATE_URI,
     SEARCH_COMPANY_URI,
     VIEW_FINAL_CONFIRMATION_URI,
 } from "app/paths";
@@ -36,6 +37,7 @@ import { generateDissolutionConfirmation } from "test/fixtures/session.fixtures"
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
 import PaymentService from "app/services/payment/payment.service";
 import { ArgCaptor2 } from "ts-mockito/lib/capture/ArgCaptor";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentType from "app/models/dto/paymentType.enum";
 import JourneyPathService from "app/services/session/journeyPath.service";
 import TransactionService from "app/services/transaction/transaction.service";
@@ -186,6 +188,19 @@ describe("PayByAccountDetailsController", () => {
                     .get(PAY_BY_ACCOUNT_DETAILS_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
                     .expect("Location", SEARCH_COMPANY_URI);
+            });
+
+            it("should complete an account payment whose transaction was not closed and redirect to the redirect gate", async () => {
+                dissolutionGetResponse.payment_method = PaymentMethod.ACCOUNT;
+                when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
+                when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
+
+                await request(initApp())
+                    .get(PAY_BY_ACCOUNT_DETAILS_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", REDIRECT_GATE_URI);
+
+                verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
             });
 
             it("should render the pay by account details page if the transaction is closed pending payment", async () => {

@@ -174,24 +174,42 @@ describe("PaymentJourneyService", () => {
             assert.isFalse(await service.isAlreadyPaid(TOKEN, dissolution));
             verify(transactionService.closeTransaction(anything(), anything())).never();
         });
+    });
 
-        it("should close the transaction to complete an account payment if it was recorded but not closed", async () => {
+    describe("completeUnclosedAccountPayment", () => {
+        beforeEach(() => {
             dissolution.transaction_id = TRANSACTION_ID;
             dissolution.payment_method = PaymentMethod.ACCOUNT;
+        });
+
+        it("should close the transaction if an account payment was recorded but the transaction was not closed", async () => {
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
             when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve(undefined);
 
-            assert.isTrue(await service.isAlreadyPaid(TOKEN, dissolution));
+            assert.isTrue(await service.completeUnclosedAccountPayment(TOKEN, dissolution));
             verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
         });
 
-        it("should not close the transaction again if it is already paid", async () => {
-            dissolution.transaction_id = TRANSACTION_ID;
-            dissolution.payment_method = PaymentMethod.ACCOUNT;
+        it("should not close the transaction if it is already paid", async () => {
             when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
 
-            assert.isTrue(await service.isAlreadyPaid(TOKEN, dissolution));
+            assert.isFalse(await service.completeUnclosedAccountPayment(TOKEN, dissolution));
             verify(transactionService.closeTransaction(anything(), anything())).never();
+        });
+
+        it("should not close the transaction if no account payment was recorded", async () => {
+            dissolution.payment_method = undefined;
+
+            assert.isFalse(await service.completeUnclosedAccountPayment(TOKEN, dissolution));
+            verify(transactionService.isTransactionPaid(anything(), anything())).never();
+            verify(transactionService.closeTransaction(anything(), anything())).never();
+        });
+
+        it("should do nothing for a legacy dissolution", async () => {
+            dissolution.transaction_id = undefined;
+
+            assert.isFalse(await service.completeUnclosedAccountPayment(TOKEN, dissolution));
+            verify(transactionService.isTransactionPaid(anything(), anything())).never();
         });
     });
 });

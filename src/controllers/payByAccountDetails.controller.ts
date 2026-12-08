@@ -11,7 +11,7 @@ import PayByAccountDetailsFormModel from "app/models/form/payByAccountDetails.mo
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { PAY_BY_ACCOUNT_DETAILS_URI, SEARCH_COMPANY_URI, VIEW_FINAL_CONFIRMATION_URI } from "app/paths";
+import { PAY_BY_ACCOUNT_DETAILS_URI, VIEW_FINAL_CONFIRMATION_URI } from "app/paths";
 import payByAccountDetailsSchema from "app/schemas/payByAccountDetails.schema";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PayByAccountService from "app/services/payment/payByAccount.service";
@@ -48,8 +48,9 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
     public async get(): Promise<string | RedirectResult> {
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         return this.renderView();
@@ -60,8 +61,9 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         return this.redirect(await this.startCardPayment(dissolution, dissolutionSession));
@@ -72,8 +74,9 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         const errors: Optional<ValidationErrors> = this.validator.validate(form, payByAccountDetailsSchema);

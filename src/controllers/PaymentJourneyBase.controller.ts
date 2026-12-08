@@ -1,3 +1,4 @@
+import { RedirectResult } from "inversify-express-utils/lib/results";
 import { v4 as uuidv4 } from "uuid";
 
 import JourneyBaseController from "app/controllers/JourneyBase.controller";
@@ -5,7 +6,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentType from "app/models/dto/paymentType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI } from "app/paths";
+import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI, SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
 import JourneyPathService from "app/services/session/journeyPath.service";
@@ -42,8 +43,20 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         return dissolution;
     }
 
-    protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<boolean> {
-        return this.paymentJourneyService.isAlreadyPaid(this.getToken(), dissolution);
+    /**
+     * Returns where to redirect the user if the dissolution has already been paid for, otherwise undefined.
+     */
+    protected async getAlreadyPaidRedirect(dissolution: DissolutionGetResponse): Promise<Optional<RedirectResult>> {
+        // The redirect gate takes the user to the confirmation screen once the transaction is paid
+        if (await this.paymentJourneyService.completeUnclosedAccountPayment(this.getToken(), dissolution)) {
+            return this.redirect(this.journeyPath(REDIRECT_GATE_URI));
+        }
+
+        if (await this.paymentJourneyService.isAlreadyPaid(this.getToken(), dissolution)) {
+            return this.redirect(SEARCH_COMPANY_URI);
+        }
+
+        return undefined;
     }
 
     /**

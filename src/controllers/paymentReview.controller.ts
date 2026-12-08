@@ -5,7 +5,8 @@ import { RedirectResult } from "inversify-express-utils/lib/results";
 import PaymentJourneyBaseController from "app/controllers/PaymentJourneyBase.controller";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentSummary from "app/models/dto/paymentSummary";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAYMENT_REVIEW_URI, SEARCH_COMPANY_URI } from "app/paths";
+import Optional from "app/models/optional";
+import { HOW_DO_YOU_WANT_TO_PAY_URI, PAYMENT_REVIEW_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
 import JourneyPathService from "app/services/session/journeyPath.service";
@@ -32,8 +33,9 @@ export class PaymentReviewController extends PaymentJourneyBaseController {
     public async get(): Promise<RedirectResult | string> {
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         const paymentSummary: PaymentSummary = await this.paymentJourneyService.getPaymentSummary(dissolution);
@@ -47,8 +49,9 @@ export class PaymentReviewController extends PaymentJourneyBaseController {
     public async post(): Promise<RedirectResult> {
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         return this.redirect(this.journeyPath(HOW_DO_YOU_WANT_TO_PAY_URI));

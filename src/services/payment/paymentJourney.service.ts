@@ -38,27 +38,34 @@ export default class PaymentJourneyService {
         return this.dissolutionService.getDissolutionPaymentSummary(dissolution.application_reference);
     }
 
-    /**
-     * For a transaction model dissolution with an account payment recorded but a transaction that is not yet closed
-     * (closing failed after the payment was recorded), the transaction is closed here to complete the account payment.
-     */
     public async isAlreadyPaid(token: string, dissolution: DissolutionGetResponse): Promise<boolean> {
+        if (dissolution.transaction_id) {
+            return this.transactionService.isTransactionPaid(token, dissolution.transaction_id);
+        }
+
+        return dissolution.application_status === ApplicationStatus.PAID;
+    }
+
+    /**
+     * Closes the transaction of a transaction model dissolution that has an account payment recorded but whose
+     * transaction is not yet closed (closing failed after the payment was recorded), completing the account payment.
+     * Returns true if the account payment was completed.
+     */
+    public async completeUnclosedAccountPayment(token: string, dissolution: DissolutionGetResponse): Promise<boolean> {
         const transactionId: Optional<string> = dissolution.transaction_id;
 
-        if (!transactionId) {
-            return dissolution.application_status === ApplicationStatus.PAID;
+        if (!transactionId || dissolution.payment_method !== PaymentMethod.ACCOUNT) {
+            return false;
         }
 
-        const isPaid = await this.transactionService.isTransactionPaid(token, transactionId);
-        const isAccountPayment = dissolution.payment_method === PaymentMethod.ACCOUNT;
-
-        if (!isPaid && isAccountPayment) {
-            this.logger.info(`Completing account payment for transaction ${transactionId} that was not closed`);
-            await this.closeAccountPaidTransaction(token, transactionId);
-            return true;
+        if (await this.transactionService.isTransactionPaid(token, transactionId)) {
+            return false;
         }
 
-        return isPaid;
+        this.logger.info(`Completing account payment for transaction ${transactionId} that was not closed`);
+        await this.closeAccountPaidTransaction(token, transactionId);
+
+        return true;
     }
 
     /**

@@ -10,7 +10,7 @@ import HowDoYouWantToPayFormModel from "app/models/form/howDoYouWantToPay.model"
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, SEARCH_COMPANY_URI } from "app/paths";
+import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI } from "app/paths";
 import { howDoYouWantToPaySchema } from "app/schemas/howDoYouWantToPay.schema";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
@@ -42,8 +42,9 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         return this.renderView(dissolutionSession.howDoYouWantToPayForm);
@@ -54,8 +55,9 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        const alreadyPaidRedirect: Optional<RedirectResult> = await this.getAlreadyPaidRedirect(dissolution);
+        if (alreadyPaidRedirect) {
+            return alreadyPaidRedirect;
         }
 
         const errors: Optional<ValidationErrors> = this.validator.validate(body, howDoYouWantToPaySchema);
