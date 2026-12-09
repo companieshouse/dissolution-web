@@ -18,6 +18,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentStatus from "app/models/dto/paymentStatus.enum";
 import DissolutionApprovalModel from "app/models/form/dissolutionApproval.model";
 import DissolutionConfirmation from "app/models/session/dissolutionConfirmation.model";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentType from "app/models/dto/paymentType.enum";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import {
@@ -584,6 +585,19 @@ describe("RedirectController", () => {
                             const savedSession: DissolutionSession = getSavedSession(session);
                             assert.equal(savedSession.confirmation, confirmation);
                             assert.equal(savedSession.paymentType, PaymentType.CREDIT_DEBIT_CARD);
+                        });
+
+                        it("should set an account payment type on the confirmation session if the user paid by account", async () => {
+                            dissolution.payment_method = PaymentMethod.ACCOUNT;
+                            dissolution.created_by = USER_EMAIL;
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(true);
+
+                            await request(app())
+                                .get(REDIRECT_GATE_URI)
+                                .expect(StatusCodes.MOVED_TEMPORARILY)
+                                .expect("Location", withTransactionIdInPath(VIEW_FINAL_CONFIRMATION_URI));
+
+                            assert.equal(getSavedSession(session).paymentType, PaymentType.ACCOUNT);
                         });
 
                         it("should not check the transaction status if user is not the applicant", async () => {
