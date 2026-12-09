@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import { assert } from "chai";
-import { Application, Request } from "express";
+import { Application } from "express";
 import { StatusCodes } from "http-status-codes";
 import request from "supertest";
 import { anything, capture, instance, mock, verify, when } from "ts-mockito";
@@ -93,7 +93,7 @@ describe("PaymentReviewController", () => {
             when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
             dissolution.transaction_id = undefined;
             dissolutionSession.transactionId = "session-transaction-id";
-            when(dissolutionService.getDissolutionPaymentSummary(dissolutionSession)).thenResolve(
+            when(dissolutionService.getDissolutionPaymentSummary(dissolution.application_reference)).thenResolve(
                 generatePaymentSummary()
             );
 
@@ -110,7 +110,7 @@ describe("PaymentReviewController", () => {
             assert.isTrue(htmlAssertHelper.hasText("#amount-to-pay-0", "£13.00"));
             assert.isTrue(htmlAssertHelper.hasText("#total_cost", "£26.00"));
 
-            verify(dissolutionService.getDissolutionPaymentSummary(dissolutionSession)).once();
+            verify(dissolutionService.getDissolutionPaymentSummary(dissolution.application_reference)).once();
             verify(dissolutionService.getTransactionDissolutionPaymentSummary(anything(), anything())).never();
         });
 

@@ -19,10 +19,11 @@ import PaymentType from "app/models/dto/paymentType.enum";
 import HowDoYouWantToPayForm from "app/models/form/howDoYouWantToPay.model";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, SEARCH_COMPANY_URI } from "app/paths";
+import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, REDIRECT_GATE_URI, SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import SessionService from "app/services/session/session.service";
+import TransactionService from "app/services/transaction/transaction.service";
 import FormValidator from "app/utils/formValidator.util";
 
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
@@ -35,6 +36,7 @@ describe("HowDoYouWantToPayController", () => {
     let dissolutionService: DissolutionService;
     let paymentService: PaymentService;
     let sessionService: SessionService;
+    let transactionService: TransactionService;
 
     const COMPANY_NUMBER = "ABC123";
     const REDIRECT_CARD_URL = "http://card-payment-ui-url";
@@ -47,6 +49,7 @@ describe("HowDoYouWantToPayController", () => {
         dissolutionService = mock(DissolutionService);
         paymentService = mock(PaymentService);
         sessionService = mock(SessionService);
+        transactionService = mock(TransactionService);
 
         dissolution = generateDissolutionGetResponse();
         dissolutionSession = generateDissolutionSession(COMPANY_NUMBER);
@@ -65,6 +68,7 @@ describe("HowDoYouWantToPayController", () => {
             container.rebind(DissolutionService).toConstantValue(instance(dissolutionService));
             container.rebind(SessionService).toConstantValue(instance(sessionService));
             container.rebind(PaymentService).toConstantValue(instance(paymentService));
+            container.rebind(TransactionService).toConstantValue(instance(transactionService));
             container.rebind(FormValidator).toConstantValue(instance(validator));
             container.rebind(JourneyPathService).toConstantValue({
                 journeyPath: (_req: any, pathTemplate: string) => pathTemplate,
@@ -147,6 +151,33 @@ describe("HowDoYouWantToPayController", () => {
 
             assert.equal(updatedSession.paymentType, PaymentType.CREDIT_DEBIT_CARD);
             assert.isDefined(updatedSession.paymentStateUUID);
+        });
+
+        it("should save the form and redirect to the redirect gate if the transaction no longer requires a card payment", async () => {
+            const form: HowDoYouWantToPayForm = generateHowDoYouWantToPayForm();
+            form.paymentType = PaymentType.CREDIT_DEBIT_CARD;
+
+            dissolution.transaction_id = "tx-123";
+            when(transactionService.isTransactionPaid(TOKEN, "tx-123")).thenResolve(false);
+            when(transactionService.closeTransaction(TOKEN, "tx-123")).thenResolve(undefined);
+
+            const app = initApp();
+
+            await request(app)
+                .post(HOW_DO_YOU_WANT_TO_PAY_URI)
+                .send(form)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", REDIRECT_GATE_URI);
+
+            verify(sessionService.setDissolutionSession(anything(), anything())).once();
+
+            const sessionCaptor: ArgCaptor2<Request, DissolutionSession> = capture<Request, DissolutionSession>(
+                sessionService.setDissolutionSession
+            );
+            const updatedSession: DissolutionSession = sessionCaptor.last()[1];
+
+            assert.deepEqual(updatedSession.howDoYouWantToPayForm, form);
+            assert.isUndefined(updatedSession.paymentStateUUID);
         });
 
         it("should redirect to the account payment page when the account payment type is selected", async () => {
