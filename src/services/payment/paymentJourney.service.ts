@@ -10,7 +10,6 @@ import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentSummary from "app/models/dto/paymentSummary";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import TransactionService from "app/services/transaction/transaction.service";
@@ -42,25 +41,24 @@ export default class PaymentJourneyService {
     /**
      * Users can navigate to the payment screens after completing a payment (payment in other tab, going back etc),
      * this method reconciles the session with the dissolution and transaction payment states.
-     * If the dissolution has already been paid for, the user is redirected to the search company page.
-     * Otherwise, the session is left untouched and the user can continue with the payment journey.
+     * Returns true if the dissolution has already been paid for, false if the user can continue with the payment journey.
      * A user has paid for a legacy dissolution if the dissolution is marked as PAID.
      * A user has paid for a transaction model dissolution if the transaction is closed.
      * This also handles the edge case where the user has made an account payment but the
      * transaction is not closed (closing failed after the payment was recorded), when this happens the service will
      * attempt to close the transaction and complete the account payment so the dissolution application is filed.
      */
-    public async reconcilePaymentState(token: string, dissolution: DissolutionGetResponse): Promise<Optional<string>> {
+    public async reconcilePaymentState(token: string, dissolution: DissolutionGetResponse): Promise<boolean> {
         const transactionId: Optional<string> = dissolution.transaction_id;
 
         // Legacy dissolution
         if (!transactionId) {
-            return dissolution.application_status === ApplicationStatus.PAID ? SEARCH_COMPANY_URI : undefined;
+            return dissolution.application_status === ApplicationStatus.PAID;
         }
 
         // Transaction model dissolution, transaction is already closed
         if (await this.transactionService.isTransactionPaid(token, transactionId)) {
-            return SEARCH_COMPANY_URI;
+            return true;
         }
 
         // User has made an account payment but the transaction is not closed (closing failed after the payment was recorded)
@@ -69,11 +67,11 @@ export default class PaymentJourneyService {
                 `Account payment for transaction ${transactionId} that was not closed, attempting to reconcile transaction state`
             );
             await this.closeAccountPaidTransaction(token, transactionId);
-            return SEARCH_COMPANY_URI;
+            return true;
         }
 
         // User has not paid yet, continue with the payment journey.
-        return undefined;
+        return false;
     }
 
     /**

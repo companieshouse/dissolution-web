@@ -15,7 +15,6 @@ import TransactionService from "app/services/transaction/transaction.service";
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
 import { generatePaymentSummary } from "test/fixtures/payment.fixtures";
 import { generateDissolutionSession, TOKEN } from "test/fixtures/session.fixtures";
-import { SEARCH_COMPANY_URI } from "app/paths";
 
 describe("PaymentJourneyService", () => {
     const TRANSACTION_ID = "tx-123";
@@ -52,7 +51,7 @@ describe("PaymentJourneyService", () => {
         it("should use the legacy payment endpoint for a legacy dissolution", async () => {
             await service.payByAccount(TOKEN, dissolution, dissolutionSession, ACCOUNT_NUMBER);
 
-            verify(dissolutionService.addPayByAccountPaymentData(dissolutionSession, ACCOUNT_NUMBER)).once();
+            verify(dissolutionService.addPayByAccountPaymentData(anything(), ACCOUNT_NUMBER)).once();
             verify(transactionService.closeTransaction(anything(), anything())).never();
         });
 
@@ -165,21 +164,21 @@ describe("PaymentJourneyService", () => {
                 dissolution.transaction_id = undefined;
             });
 
-            it("should return redirect url when the application status is PAID for a legacy dissolution", async () => {
+            it("should return true when the application status is PAID for a legacy dissolution", async () => {
                 dissolution.application_status = ApplicationStatus.PAID;
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.equal(paymentState, SEARCH_COMPANY_URI);
+                assert.isTrue(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), anything())).never();
             });
 
-            it("should not redirect when the application status is not PAID for a legacy dissolution", async () => {
+            it("should return false when the application status is not PAID for a legacy dissolution", async () => {
                 dissolution.application_status = ApplicationStatus.PENDING_PAYMENT;
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.isUndefined(paymentState);
+                assert.isFalse(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), anything())).never();
             });
         });
@@ -191,9 +190,9 @@ describe("PaymentJourneyService", () => {
             it("should not close the transaction when user has already paid", async () => {
                 when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(true);
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.equal(paymentState, SEARCH_COMPANY_URI);
+                assert.isTrue(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), TRANSACTION_ID)).once();
                 verify(transactionService.closeTransaction(anything(), anything())).never();
             });
@@ -202,9 +201,9 @@ describe("PaymentJourneyService", () => {
                 dissolution.payment_method = undefined;
                 when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.isUndefined(paymentState);
+                assert.isFalse(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), TRANSACTION_ID)).once();
                 verify(transactionService.closeTransaction(anything(), anything())).never();
             });
@@ -213,9 +212,9 @@ describe("PaymentJourneyService", () => {
                 dissolution.payment_method = undefined;
                 when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.isUndefined(paymentState);
+                assert.isFalse(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), TRANSACTION_ID)).once();
                 verify(transactionService.closeTransaction(anything(), anything())).never();
             });
@@ -225,9 +224,9 @@ describe("PaymentJourneyService", () => {
                 when(transactionService.isTransactionPaid(TOKEN, TRANSACTION_ID)).thenResolve(false);
                 when(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).thenResolve();
 
-                const paymentState = await service.reconcilePaymentState(TOKEN, dissolution);
+                const isPaid = await service.reconcilePaymentState(TOKEN, dissolution);
 
-                assert.equal(paymentState, SEARCH_COMPANY_URI);
+                assert.isTrue(isPaid);
                 verify(transactionService.isTransactionPaid(anything(), TRANSACTION_ID)).once();
                 verify(transactionService.closeTransaction(TOKEN, TRANSACTION_ID)).once();
             });

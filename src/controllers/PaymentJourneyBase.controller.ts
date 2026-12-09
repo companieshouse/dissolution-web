@@ -6,7 +6,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentType from "app/models/dto/paymentType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI } from "app/paths";
+import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI, SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
 import JourneyPathService from "app/services/session/journeyPath.service";
@@ -49,10 +49,12 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         return dissolution;
     }
 
+    /**
+     * Users who have already paid are sent back to search company, which reloads the session and routes them to the correct screen.
+     */
     protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<PaymentGuardResult> {
-        const paidRedirect = await this.paymentJourneyService.reconcilePaymentState(this.getToken(), dissolution);
-        if (paidRedirect) {
-            return { isPaid: true, redirect: this.redirect(paidRedirect) };
+        if (await this.paymentJourneyService.reconcilePaymentState(this.getToken(), dissolution)) {
+            return { isPaid: true, redirect: this.redirect(SEARCH_COMPANY_URI) };
         }
         return { isPaid: false };
     }
