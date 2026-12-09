@@ -19,7 +19,13 @@ import PaymentType from "app/models/dto/paymentType.enum";
 import HowDoYouWantToPayForm from "app/models/form/howDoYouWantToPay.model";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, REDIRECT_GATE_URI, SEARCH_COMPANY_URI } from "app/paths";
+import {
+    HOW_DO_YOU_WANT_TO_PAY_URI,
+    PAY_BY_ACCOUNT_URI,
+    PAYMENT_CALLBACK_URI,
+    REDIRECT_GATE_URI,
+    SEARCH_COMPANY_URI,
+} from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import SessionService from "app/services/session/session.service";
@@ -29,6 +35,7 @@ import FormValidator from "app/utils/formValidator.util";
 import { generateDissolutionGetResponse } from "test/fixtures/dissolutionApi.fixtures";
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
 import JourneyPathService from "app/services/session/journeyPath.service";
+import { getSavedSession } from "test/controllers/helpers/session.helper";
 
 mockCsrfMiddleware.restore();
 
