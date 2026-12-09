@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import { assert } from "chai";
-import { Application, Request } from "express";
+import { Application } from "express";
 import { StatusCodes } from "http-status-codes";
 import request from "supertest";
 import { anything, capture, instance, mock, verify, when } from "ts-mockito";
