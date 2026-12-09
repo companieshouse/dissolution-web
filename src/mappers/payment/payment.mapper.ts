@@ -7,8 +7,10 @@ import DissolutionGetPaymentUIData from "app/models/dto/dissolutionGetPaymentUID
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
 import Payment from "app/models/dto/paymentDetails";
 import PaymentItem from "app/models/dto/paymentItem";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentStatus from "app/models/dto/paymentStatus.enum";
 import PaymentSummary from "app/models/dto/paymentSummary";
+import PaymentType from "app/models/dto/paymentType.enum";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import convertToCurrency from "app/utils/currencyConverter.util";
 
@@ -47,6 +49,10 @@ export default class PaymentMapper {
             payment_method: dissolutionSession.paymentType,
             account_number: accountNumber,
         };
+    }
+
+    public mapToPaymentType(paymentMethod?: PaymentMethod): PaymentType {
+        return paymentMethod === PaymentMethod.ACCOUNT ? PaymentType.ACCOUNT : PaymentType.CREDIT_DEBIT_CARD;
     }
 
     public mapToPaymentReferencePatchRequest(paymentRef: string): DissolutionPaymentPatchRequest {

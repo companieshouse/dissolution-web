@@ -6,7 +6,6 @@ import { RedirectResult } from "inversify-express-utils/lib/results";
 import PaymentJourneyBaseController from "app/controllers/PaymentJourneyBase.controller";
 import DissolutionSessionMapper from "app/mappers/session/dissolutionSession.mapper";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
-import PaymentType from "app/models/dto/paymentType.enum";
 import PayByAccountDetailsFormModel from "app/models/form/payByAccountDetails.model";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
@@ -97,7 +96,6 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
         this.sessionService.setDissolutionSession(this.httpContext.request, {
             ...dissolutionSession,
             transactionId,
-            paymentType: PaymentType.ACCOUNT,
             confirmation: this.mapper.mapToDissolutionConfirmation(paidDissolution),
         });
 

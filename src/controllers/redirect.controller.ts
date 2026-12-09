@@ -1,14 +1,13 @@
 import { inject } from "inversify";
 import { controller, httpGet, queryParam } from "inversify-express-utils";
 import { RedirectResult } from "inversify-express-utils/lib/results";
+import PaymentMapper from "app/mappers/payment/payment.mapper";
 import DissolutionSessionMapper from "app/mappers/session/dissolutionSession.mapper";
 import ApprovalService from "app/services/approval/approval.service";
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentStatus from "app/models/dto/paymentStatus.enum";
-import PaymentMethod from "app/models/dto/paymentMethod.enum";
-import PaymentType from "app/models/dto/paymentType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import DissolutionApprovalModel from "app/models/form/dissolutionApproval.model";
@@ -47,6 +46,7 @@ export class RedirectController extends JourneyBaseController {
         @inject(SessionService) readonly sessionService: SessionService,
         @inject(DissolutionService) private readonly service: DissolutionService,
         @inject(DissolutionSessionMapper) private readonly mapper: DissolutionSessionMapper,
+        @inject(PaymentMapper) private readonly paymentMapper: PaymentMapper,
         @inject(ApprovalService) private readonly approvalService: ApprovalService,
         @inject(JourneyPathService) readonly journeyPathService: JourneyPathService,
         @inject(TransactionService) private readonly transactionService: TransactionService,
@@ -152,10 +152,7 @@ export class RedirectController extends JourneyBaseController {
             if (isPaid) {
                 session.confirmation = this.mapper.mapToDissolutionConfirmation(dissolution);
                 // needed for analytics
-                session.paymentType =
-                    dissolution.payment_method === PaymentMethod.ACCOUNT
-                        ? PaymentType.ACCOUNT
-                        : PaymentType.CREDIT_DEBIT_CARD;
+                session.paymentType = this.paymentMapper.mapToPaymentType(dissolution.payment_method);
                 return { session, redirectUri: VIEW_FINAL_CONFIRMATION_URI };
             }
         }

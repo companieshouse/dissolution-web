@@ -23,7 +23,6 @@ import ValidationErrors from "app/models/view/validationErrors.model";
 import {
     PAY_BY_ACCOUNT_CHANGE_PAYMENT_TYPE_URI,
     PAY_BY_ACCOUNT_DETAILS_URI,
-    REDIRECT_GATE_URI,
     SEARCH_COMPANY_URI,
     VIEW_FINAL_CONFIRMATION_URI,
 } from "app/paths";
@@ -322,7 +321,6 @@ describe("PayByAccountDetailsController", () => {
                 verify(transactionService.closeTransaction(anything(), anything())).never();
 
                 const savedSession: DissolutionSession = getSavedSession(sessionService);
-                assert.equal(savedSession.paymentType, PaymentType.ACCOUNT);
                 assert.deepEqual(savedSession.confirmation, confirmation);
                 assert.isUndefined(savedSession.transactionId);
             });
@@ -369,7 +367,6 @@ describe("PayByAccountDetailsController", () => {
                 verify(dissolutionService.addPayByAccountPaymentData(anything(), anything())).never();
 
                 const savedSession: DissolutionSession = getSavedSession(sessionService);
-                assert.equal(savedSession.paymentType, PaymentType.ACCOUNT);
                 assert.equal(savedSession.transactionId, TRANSACTION_ID);
                 assert.deepEqual(savedSession.confirmation, confirmation);
             });

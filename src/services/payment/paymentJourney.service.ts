@@ -10,10 +10,10 @@ import PaymentMethod from "app/models/dto/paymentMethod.enum";
 import PaymentSummary from "app/models/dto/paymentSummary";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
+import { SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentService from "app/services/payment/payment.service";
 import TransactionService from "app/services/transaction/transaction.service";
-import { SEARCH_COMPANY_URI } from "app/paths";
 
 /**
  * Encapsulates the payment steps that differ between legacy dissolutions (identified by their application reference)
@@ -39,7 +39,7 @@ export default class PaymentJourneyService {
         return this.dissolutionService.getDissolutionPaymentSummary(dissolution.application_reference);
     }
 
-    /*
+    /**
      * Users can navigate to the payment screens after completing a payment (payment in other tab, going back etc),
      * this method reconciles the session with the dissolution and transaction payment states.
      * If the dissolution has already been paid for, the user is redirected to the search company page.
@@ -53,27 +53,18 @@ export default class PaymentJourneyService {
     public async reconcilePaymentState(token: string, dissolution: DissolutionGetResponse): Promise<Optional<string>> {
         const transactionId: Optional<string> = dissolution.transaction_id;
 
-        let isPaid: boolean;
-        if (transactionId) {
-            isPaid = await this.transactionService.isTransactionPaid(token, transactionId);
-        } else {
-            isPaid = dissolution.application_status === ApplicationStatus.PAID;
-        }
-
         // Legacy dissolution
-        // check if the dissolution is already paid for and redirect to refresh user session.
         if (!transactionId) {
-            return isPaid ? SEARCH_COMPANY_URI : undefined;
+            return dissolution.application_status === ApplicationStatus.PAID ? SEARCH_COMPANY_URI : undefined;
         }
 
-        // Transaction model dissolution
-        // User has paid, transaction is already closed, refresh user session.
-        if (isPaid) {
+        // Transaction model dissolution, transaction is already closed
+        if (await this.transactionService.isTransactionPaid(token, transactionId)) {
             return SEARCH_COMPANY_URI;
         }
 
         // User has made an account payment but the transaction is not closed (closing failed after the payment was recorded)
-        if (dissolution.payment_method == PaymentMethod.ACCOUNT) {
+        if (dissolution.payment_method === PaymentMethod.ACCOUNT) {
             this.logger.info(
                 `Account payment for transaction ${transactionId} that was not closed, attempting to reconcile transaction state`
             );
