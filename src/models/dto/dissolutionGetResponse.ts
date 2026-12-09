@@ -3,6 +3,7 @@ import ApplicationType from "app/models/dto/applicationType.enum";
 import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
 import DissolutionLinks from "app/models/dto/dissolutionLinks";
 import DissolutionStatus from "app/models/dto/dissolutionStatus.enum";
+import PaymentMethod from "app/models/dto/paymentMethod.enum";
 
 export default interface DissolutionGetResponse {
     ETag: string;
@@ -20,4 +21,5 @@ export default interface DissolutionGetResponse {
     certificate_key: string;
     transaction_id?: string;
     dissolution_status?: DissolutionStatus;
+    payment_method?: PaymentMethod;
 }

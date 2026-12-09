@@ -1,3 +1,4 @@
+import { RedirectResult } from "inversify-express-utils/lib/results";
 import { v4 as uuidv4 } from "uuid";
 
 import JourneyBaseController from "app/controllers/JourneyBase.controller";
@@ -11,6 +12,8 @@ import PaymentJourneyService from "app/services/payment/paymentJourney.service";
 import JourneyPathService from "app/services/session/journeyPath.service";
 import SessionService from "app/services/session/session.service";
 
+type PaymentGuardResult = { isPaid: true; redirect: RedirectResult } | { isPaid: false; redirect?: never };
+
 /**
  * Shared behaviour for the payment screens, which work for both legacy and transaction model dissolutions.
  */
@@ -23,6 +26,10 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         journeyPathService: JourneyPathService
     ) {
         super(journeyPathService);
+    }
+
+    protected getToken(): string {
+        return this.sessionService.getAccessToken(this.httpContext.request);
     }
 
     protected getDissolutionSession(): DissolutionSession {
@@ -42,8 +49,12 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         return dissolution;
     }
 
-    protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<boolean> {
-        return this.paymentJourneyService.isAlreadyPaid(this.getToken(), dissolution);
+    protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<PaymentGuardResult> {
+        const paidRedirect = await this.paymentJourneyService.reconcilePaymentState(this.getToken(), dissolution);
+        if (paidRedirect) {
+            return { isPaid: true, redirect: this.redirect(paidRedirect) };
+        }
+        return { isPaid: false };
     }
 
     /**
@@ -75,9 +86,5 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         });
 
         return paymentURL;
-    }
-
-    protected getToken(): string {
-        return this.sessionService.getAccessToken(this.httpContext.request);
     }
 }
