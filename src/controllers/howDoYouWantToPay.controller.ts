@@ -20,9 +20,9 @@ import TYPES from "app/types";
 import FormValidator from "app/utils/formValidator.util";
 
 interface ViewModel {
-    data?: Optional<HowDoYouWantToPayFormModel>;
-    errors?: Optional<ValidationErrors>;
-} // TODO: Inline this?
+    data: Optional<HowDoYouWantToPayFormModel>;
+    errors: Optional<ValidationErrors>;
+}
 
 @controller(HOW_DO_YOU_WANT_TO_PAY_URI, TYPES.JourneyIdAuthMiddleware)
 export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
@@ -47,7 +47,7 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
             return redirect;
         }
 
-        return this.renderView(dissolutionSession.howDoYouWantToPayForm);
+        return this.renderView({ data: dissolutionSession.howDoYouWantToPayForm });
     }
 
     @httpPost("")
@@ -62,7 +62,7 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
 
         const errors: Optional<ValidationErrors> = this.validator.validate(body, howDoYouWantToPaySchema);
         if (errors) {
-            return this.renderView(body, errors);
+            return this.renderView({ data: body, errors });
         }
 
         const updatedSession = { ...dissolutionSession, howDoYouWantToPayForm: body };
@@ -78,12 +78,11 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
         return this.redirect(await this.startCardPayment(dissolution, updatedSession));
     }
 
-    private async renderView(
-        data?: Optional<HowDoYouWantToPayFormModel>,
-        errors?: Optional<ValidationErrors>
-    ): Promise<string> {
-        const viewModel: ViewModel = { data, errors };
-
-        return super.render("how-do-you-want-to-pay", viewModel, errors ? StatusCodes.BAD_REQUEST : StatusCodes.OK);
+    private async renderView({ data, errors }: Partial<ViewModel>): Promise<string> {
+        return super.render(
+            "how-do-you-want-to-pay",
+            { data, errors },
+            errors ? StatusCodes.BAD_REQUEST : StatusCodes.OK
+        );
     }
 }
