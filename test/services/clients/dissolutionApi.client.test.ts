@@ -13,6 +13,7 @@ import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPatchResponse from "app/models/dto/dissolutionPatchResponse";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
 import DissolutionTransactionPaymentPatchRequest from "app/models/dto/dissolutionTransactionPaymentPatchRequest";
+import PaymentItem from "app/models/dto/paymentItem";
 import { DissolutionApiClient } from "app/services/clients/dissolutionApi.client";
 
 import { generateAxiosError, generateAxiosResponse } from "test/fixtures/axios.fixtures";
@@ -204,6 +205,26 @@ describe("DissolutionApiClient", () => {
             assert.equal(config.headers["Content-Type"], "application/json");
             assert.equal(config.headers.Accept, "application/json");
             assert.equal(response, GET_PAYMENT_UI_DATA_RESPONSE.data);
+        });
+    });
+
+    describe("getTransactionDissolutionCosts", () => {
+        it("should return the transaction dissolution costs from the API using the API key", async () => {
+            const costs: PaymentItem[] = generateDissolutionGetPaymentUIData().items;
+            const getCostsStub: sinon.SinonStub = sinon.stub().resolves(generateAxiosResponse(costs));
+            axiosInstance.get = getCostsStub;
+
+            const response = await client.getTransactionDissolutionCosts(COMPANY_NUMBER, TRANSACTION_ID);
+
+            const [url, config] = getCostsStub.args[0];
+            assert.equal(
+                url,
+                `${DISSOLUTION_API_URL}/company/${COMPANY_NUMBER}/transactions/${TRANSACTION_ID}/dissolution/costs`
+            );
+            assert.equal(config.headers.Authorization, API_KEY);
+            assert.equal(config.headers["Content-Type"], "application/json");
+            assert.equal(config.headers.Accept, "application/json");
+            assert.equal(response, costs);
         });
     });
 

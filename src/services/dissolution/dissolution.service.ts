@@ -13,6 +13,7 @@ import DissolutionGetResendEmailResponse from "app/models/dto/dissolutionGetRese
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
+import PaymentItem from "app/models/dto/paymentItem";
 import PaymentSummary from "app/models/dto/paymentSummary";
 import Optional from "app/models/optional";
 import DissolutionConfirmation from "app/models/session/dissolutionConfirmation.model";
@@ -25,8 +26,6 @@ import {
     getCompanyNumberAndTransactionIdFromRequest,
     hasCompanyNumberAndTransactionIdInRequest,
 } from "app/utils/transaction.util";
-import TYPES from "app/types";
-import convertToCurrency from "app/utils/currencyConverter.util";
 
 @provide(DissolutionService)
 export default class DissolutionService {
@@ -34,8 +33,6 @@ export default class DissolutionService {
         @inject(DissolutionRequestMapper) private readonly dissolutionRequestMapper: DissolutionRequestMapper,
         @inject(DissolutionApiClient) private readonly client: DissolutionApiClient,
         @inject(DissolutionCertificateService) private readonly certificateService: DissolutionCertificateService,
-        @inject(TYPES.LLDS01_AND_DS01_FEE) private readonly fee: string,
-        @inject(TYPES.LLDS01_AND_DS01_PAYMENT_DESCRIPTION) private readonly paymentDescription: string,
         @inject(PaymentMapper) private readonly paymentMapper: PaymentMapper,
         @inject(SessionService) private readonly session: SessionService
     ) {}
@@ -78,13 +75,13 @@ export default class DissolutionService {
         return signatory?.email;
     }
 
-    public getTransactionDissolutionPaymentSummary(companyNumber: string, companyName: string): PaymentSummary {
-        const description = `${this.paymentDescription} ${companyName} (${companyNumber})`;
-        const cost = convertToCurrency(Number(this.fee));
-        return {
-            payments: [{ description, cost }],
-            total_cost: cost,
-        };
+    public async getTransactionDissolutionPaymentSummary(
+        companyNumber: string,
+        transactionId: string
+    ): Promise<PaymentSummary> {
+        const costs: PaymentItem[] = await this.client.getTransactionDissolutionCosts(companyNumber, transactionId);
+
+        return this.paymentMapper.mapToPaymentSummary({ items: costs });
     }
 
     /**
