@@ -10,7 +10,7 @@ import HowDoYouWantToPayFormModel from "app/models/form/howDoYouWantToPay.model"
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI, SEARCH_COMPANY_URI } from "app/paths";
+import { HOW_DO_YOU_WANT_TO_PAY_URI, PAY_BY_ACCOUNT_URI } from "app/paths";
 import { howDoYouWantToPaySchema } from "app/schemas/howDoYouWantToPay.schema";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
@@ -20,8 +20,8 @@ import TYPES from "app/types";
 import FormValidator from "app/utils/formValidator.util";
 
 interface ViewModel {
-    data?: Optional<HowDoYouWantToPayFormModel>;
-    errors?: Optional<ValidationErrors>;
+    data: Optional<HowDoYouWantToPayFormModel>;
+    errors: Optional<ValidationErrors>;
 }
 
 @controller(HOW_DO_YOU_WANT_TO_PAY_URI, TYPES.JourneyIdAuthMiddleware)
@@ -41,26 +41,28 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
     public async get(): Promise<string | RedirectResult> {
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const { isPaid, redirect } = await this.isAlreadyPaid(dissolution);
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        if (isPaid) {
+            return redirect;
         }
 
-        return this.renderView(dissolutionSession.howDoYouWantToPayForm);
+        return this.renderView({ data: dissolutionSession.howDoYouWantToPayForm });
     }
 
     @httpPost("")
     public async post(@requestBody() body: HowDoYouWantToPayFormModel): Promise<string | RedirectResult> {
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const { isPaid, redirect } = await this.isAlreadyPaid(dissolution);
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        if (isPaid) {
+            return redirect;
         }
 
         const errors: Optional<ValidationErrors> = this.validator.validate(body, howDoYouWantToPaySchema);
         if (errors) {
-            return this.renderView(body, errors);
+            return this.renderView({ data: body, errors });
         }
 
         const updatedSession = { ...dissolutionSession, howDoYouWantToPayForm: body };
@@ -76,12 +78,11 @@ export class HowDoYouWantToPayController extends PaymentJourneyBaseController {
         return this.redirect(await this.startCardPayment(dissolution, updatedSession));
     }
 
-    private async renderView(
-        data?: Optional<HowDoYouWantToPayFormModel>,
-        errors?: Optional<ValidationErrors>
-    ): Promise<string> {
-        const viewModel: ViewModel = { data, errors };
-
-        return super.render("how-do-you-want-to-pay", viewModel, errors ? StatusCodes.BAD_REQUEST : StatusCodes.OK);
+    private async renderView({ data, errors }: Partial<ViewModel>): Promise<string> {
+        return super.render(
+            "how-do-you-want-to-pay",
+            { data, errors },
+            errors ? StatusCodes.BAD_REQUEST : StatusCodes.OK
+        );
     }
 }

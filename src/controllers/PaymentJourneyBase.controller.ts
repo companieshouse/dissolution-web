@@ -1,3 +1,4 @@
+import { RedirectResult } from "inversify-express-utils/lib/results";
 import { v4 as uuidv4 } from "uuid";
 
 import JourneyBaseController from "app/controllers/JourneyBase.controller";
@@ -5,11 +6,13 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import PaymentType from "app/models/dto/paymentType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI } from "app/paths";
+import { PAYMENT_CALLBACK_URI, REDIRECT_GATE_URI, SEARCH_COMPANY_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PaymentJourneyService from "app/services/payment/paymentJourney.service";
 import JourneyPathService from "app/services/session/journeyPath.service";
 import SessionService from "app/services/session/session.service";
+
+type PaymentGuardResult = { isPaid: true; redirect: RedirectResult } | { isPaid: false; redirect?: never };
 
 /**
  * Shared behaviour for the payment screens, which work for both legacy and transaction model dissolutions.
@@ -23,6 +26,10 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         journeyPathService: JourneyPathService
     ) {
         super(journeyPathService);
+    }
+
+    protected getToken(): string {
+        return this.sessionService.getAccessToken(this.httpContext.request);
     }
 
     protected getDissolutionSession(): DissolutionSession {
@@ -42,8 +49,14 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         return dissolution;
     }
 
-    protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<boolean> {
-        return this.paymentJourneyService.isAlreadyPaid(this.getToken(), dissolution);
+    /**
+     * Users who have already paid are sent back to search company, which reloads the session and routes them to the correct screen.
+     */
+    protected async isAlreadyPaid(dissolution: DissolutionGetResponse): Promise<PaymentGuardResult> {
+        if (await this.paymentJourneyService.reconcilePaymentState(this.getToken(), dissolution)) {
+            return { isPaid: true, redirect: this.redirect(SEARCH_COMPANY_URI) };
+        }
+        return { isPaid: false };
     }
 
     /**
@@ -75,9 +88,5 @@ export default abstract class PaymentJourneyBaseController extends JourneyBaseCo
         });
 
         return paymentURL;
-    }
-
-    protected getToken(): string {
-        return this.sessionService.getAccessToken(this.httpContext.request);
     }
 }

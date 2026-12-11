@@ -10,7 +10,7 @@ import PayByAccountDetailsFormModel from "app/models/form/payByAccountDetails.mo
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { PAY_BY_ACCOUNT_DETAILS_URI, SEARCH_COMPANY_URI, VIEW_FINAL_CONFIRMATION_URI } from "app/paths";
+import { PAY_BY_ACCOUNT_DETAILS_URI, VIEW_FINAL_CONFIRMATION_URI } from "app/paths";
 import payByAccountDetailsSchema from "app/schemas/payByAccountDetails.schema";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import PayByAccountService from "app/services/payment/payByAccount.service";
@@ -46,9 +46,10 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
     @httpGet("")
     public async get(): Promise<string | RedirectResult> {
         const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const { isPaid, redirect } = await this.isAlreadyPaid(dissolution);
 
-        if (await this.isAlreadyPaid(dissolution)) {
-            return this.redirect(SEARCH_COMPANY_URI);
+        if (isPaid) {
+            return redirect;
         }
 
         return this.renderView();
@@ -58,12 +59,25 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
     public async changePaymentType(): Promise<RedirectResult> {
         const dissolutionSession: DissolutionSession = this.getDissolutionSession();
         const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const { isPaid, redirect } = await this.isAlreadyPaid(dissolution);
+
+        if (isPaid) {
+            return redirect;
+        }
 
         return this.redirect(await this.startCardPayment(dissolution, dissolutionSession));
     }
 
     @httpPost("")
     public async post(@requestBody() form: PayByAccountDetailsFormModel): Promise<string | RedirectResult> {
+        const dissolutionSession: DissolutionSession = this.getDissolutionSession();
+        const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const { isPaid, redirect } = await this.isAlreadyPaid(dissolution);
+
+        if (isPaid) {
+            return redirect;
+        }
+
         const errors: Optional<ValidationErrors> = this.validator.validate(form, payByAccountDetailsSchema);
         if (errors) {
             return this.renderView(form, errors);
@@ -74,18 +88,18 @@ export class PayByAccountDetailsController extends PaymentJourneyBaseController 
             return this.renderView(form, { presenterAuthCode: this.ERROR_INCORRECT_CREDENTIALS });
         }
 
-        const dissolutionSession: DissolutionSession = this.getDissolutionSession();
+        await this.paymentJourneyService.payByAccount(this.getToken(), dissolution, dissolutionSession, accountNumber);
 
-        await this.dissolutionService.addPayByAccountPaymentData(dissolutionSession, accountNumber);
-
-        const dissolution: DissolutionGetResponse = await this.getDissolution();
+        const paidDissolution: DissolutionGetResponse = await this.getDissolution();
+        const transactionId: Optional<string> = paidDissolution.transaction_id;
 
         this.sessionService.setDissolutionSession(this.httpContext.request, {
             ...dissolutionSession,
-            confirmation: this.mapper.mapToDissolutionConfirmation(dissolution),
+            transactionId,
+            confirmation: this.mapper.mapToDissolutionConfirmation(paidDissolution),
         });
 
-        return this.redirect(this.journeyPath(VIEW_FINAL_CONFIRMATION_URI));
+        return this.redirect(this.journeyPath(VIEW_FINAL_CONFIRMATION_URI, { transactionId }));
     }
 
     private async renderView(data?: PayByAccountDetailsFormModel, errors?: ValidationErrors): Promise<string> {
