@@ -124,7 +124,10 @@
     "adm-zip": "^0.6.1",
     "glob": "^14.0.7",
     "minimatch": "^11.0.10",
-    "@opentelemetry/instrumentation-http": "^0.222.0"
+    "@opentelemetry/instrumentation-http": "^0.222.0",
+    "gulp-typescript": {
+      "vinyl-fs": "^4.0.2"
+    }
   },
   "nodemonConfig": {
     "watch": [
