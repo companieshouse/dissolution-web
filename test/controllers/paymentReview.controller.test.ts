@@ -114,11 +114,8 @@ describe("PaymentReviewController", () => {
             when(sessionService.getDissolutionSession(anything())).thenReturn(dissolutionSession);
             when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
             when(
-                dissolutionService.getTransactionDissolutionPaymentSummary(
-                    dissolution.company_number,
-                    dissolution.company_name
-                )
-            ).thenReturn(generatePaymentSummary());
+                dissolutionService.getTransactionDissolutionPaymentSummary(dissolution.company_number, "transaction-id")
+            ).thenResolve(generatePaymentSummary());
 
             const app = initApp();
 
@@ -129,10 +126,7 @@ describe("PaymentReviewController", () => {
             assert.isTrue(htmlAssertHelper.hasText("#amount-to-pay-0", "£13.00"));
             assert.isTrue(htmlAssertHelper.hasText("#total_cost", "£26.00"));
             verify(
-                dissolutionService.getTransactionDissolutionPaymentSummary(
-                    dissolution.company_number,
-                    dissolution.company_name
-                )
+                dissolutionService.getTransactionDissolutionPaymentSummary(dissolution.company_number, "transaction-id")
             ).once();
             verify(dissolutionService.getDissolutionPaymentSummary(anything())).never();
         });

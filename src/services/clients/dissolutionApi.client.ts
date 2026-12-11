@@ -14,6 +14,7 @@ import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPatchResponse from "app/models/dto/dissolutionPatchResponse";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
 import DissolutionTransactionPaymentPatchRequest from "app/models/dto/dissolutionTransactionPaymentPatchRequest";
+import PaymentItem from "app/models/dto/paymentItem";
 import Optional from "app/models/optional";
 import TYPES from "app/types";
 
@@ -77,6 +78,15 @@ export class DissolutionApiClient {
     public async getDissolutionPaymentUIData(applicationReference: string): Promise<DissolutionGetPaymentUIData> {
         const response: AxiosResponse<DissolutionGetPaymentUIData> = await this.axios.get(
             `${this.DISSOLUTIONS_API_URL}/dissolution-request/${applicationReference}/payment`,
+            this.generateConfigForAPIKey()
+        );
+
+        return response.data;
+    }
+
+    public async getTransactionDissolutionCosts(companyNumber: string, transactionId: string): Promise<PaymentItem[]> {
+        const response: AxiosResponse<PaymentItem[]> = await this.axios.get(
+            this.generateTxModelUrl(companyNumber, transactionId, "costs"),
             this.generateConfigForAPIKey()
         );
 
