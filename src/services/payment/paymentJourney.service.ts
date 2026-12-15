@@ -31,7 +31,7 @@ export default class PaymentJourneyService {
         if (dissolution.transaction_id) {
             return this.dissolutionService.getTransactionDissolutionPaymentSummary(
                 dissolution.company_number,
-                dissolution.company_name
+                dissolution.transaction_id
             );
         }
 

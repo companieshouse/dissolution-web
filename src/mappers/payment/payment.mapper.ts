@@ -30,7 +30,9 @@ export default class PaymentMapper {
         };
     }
 
-    public mapToPaymentSummary(dissolutionGetPaymentUIData: DissolutionGetPaymentUIData): PaymentSummary {
+    public mapToPaymentSummary(
+        dissolutionGetPaymentUIData: Pick<DissolutionGetPaymentUIData, "items">
+    ): PaymentSummary {
         const totalCost: number = this.calculateTotalCostOfPaymentItems(dissolutionGetPaymentUIData.items);
 
         return {

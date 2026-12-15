@@ -1,5 +1,5 @@
 import { assert } from "chai";
-import { anything, capture, instance, mock, verify, when } from "ts-mockito";
+import { anything, capture, deepEqual, instance, mock, verify, when } from "ts-mockito";
 import { generatePaymentSummary } from "test/fixtures/payment.fixtures";
 import {
     EMAIL,
@@ -17,6 +17,7 @@ import DissolutionGetResendEmailResponse from "app/models/dto/dissolutionGetRese
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import DissolutionPatchRequest from "app/models/dto/dissolutionPatchRequest";
 import DissolutionPaymentPatchRequest from "app/models/dto/dissolutionPaymentPatchRequest";
+import PaymentItem from "app/models/dto/paymentItem";
 import PaymentSummary from "app/models/dto/paymentSummary";
 import Optional from "app/models/optional";
 import DissolutionConfirmation from "app/models/session/dissolutionConfirmation.model";
@@ -73,8 +74,6 @@ describe("DissolutionService", () => {
             instance(dissolutionRequestMapper),
             instance(client),
             instance(certificateService),
-            "13",
-            "Dissolution of",
             instance(paymentMapper),
             instance(sessionService)
         );
@@ -162,16 +161,19 @@ describe("DissolutionService", () => {
     });
 
     describe("getTransactionDissolutionPaymentSummary", () => {
-        it("should generate a payment summary using the supplied company details and configured fee", () => {
-            const response: PaymentSummary = dissolutionService.getTransactionDissolutionPaymentSummary(
+        it("should map the transaction dissolution costs from the dissolution api to a payment summary", async () => {
+            const costs: PaymentItem[] = generateDissolutionGetPaymentUIData().items;
+            const paymentSummary: PaymentSummary = generatePaymentSummary();
+            when(client.getTransactionDissolutionCosts("12345678", "transaction-id")).thenResolve(costs);
+            when(paymentMapper.mapToPaymentSummary(deepEqual({ items: costs }))).thenReturn(paymentSummary);
+
+            const response: PaymentSummary = await dissolutionService.getTransactionDissolutionPaymentSummary(
                 "12345678",
-                "Test Company"
+                "transaction-id"
             );
 
-            assert.deepEqual(response, {
-                payments: [{ description: "Dissolution of Test Company (12345678)", cost: "£13.00" }],
-                total_cost: "£13.00",
-            });
+            assert.equal(response, paymentSummary);
+            verify(client.getTransactionDissolutionCosts("12345678", "transaction-id")).once();
             verify(client.getDissolutionPaymentUIData(anything())).never();
         });
     });

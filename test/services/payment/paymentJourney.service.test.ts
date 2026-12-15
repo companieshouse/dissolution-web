@@ -95,15 +95,12 @@ describe("PaymentJourneyService", () => {
             assert.equal(await service.getPaymentSummary(dissolution), summary);
         });
 
-        it("should use the company details for a transaction model dissolution", async () => {
+        it("should use the company number and transaction id for a transaction model dissolution", async () => {
             const summary: PaymentSummary = generatePaymentSummary();
             dissolution.transaction_id = TRANSACTION_ID;
             when(
-                dissolutionService.getTransactionDissolutionPaymentSummary(
-                    dissolution.company_number,
-                    dissolution.company_name
-                )
-            ).thenReturn(summary);
+                dissolutionService.getTransactionDissolutionPaymentSummary(dissolution.company_number, TRANSACTION_ID)
+            ).thenResolve(summary);
 
             assert.equal(await service.getPaymentSummary(dissolution), summary);
             verify(dissolutionService.getDissolutionPaymentSummary(anything())).never();
