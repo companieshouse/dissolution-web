@@ -624,20 +624,11 @@ describe("RedirectController", () => {
                             assert.equal(getSavedSession(session).paymentType, PaymentType.ACCOUNT);
                         });
 
-                        it("should not check the transaction status if user is not the applicant", async () => {
+                        it("should redirect to certificate signed page with transaction id if user is not the applicant but is a signatory and the transaction is not closed", async () => {
                             dissolution.directors = [
                                 { ...generateGetDirector(), email: USER_EMAIL, approved_at: "2020-07-01" },
                             ];
-
-                            await request(app()).get(REDIRECT_GATE_URI).expect(StatusCodes.MOVED_TEMPORARILY);
-
-                            verify(transactionService.isTransactionPaid(anything(), anything())).never();
-                        });
-
-                        it("should redirect to certificate signed page with transaction id if user is not the applicant but is a signatory", async () => {
-                            dissolution.directors = [
-                                { ...generateGetDirector(), email: USER_EMAIL, approved_at: "2020-07-01" },
-                            ];
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(false);
 
                             await request(app())
                                 .get(REDIRECT_GATE_URI)
@@ -645,10 +636,11 @@ describe("RedirectController", () => {
                                 .expect("Location", withTransactionIdInPath(CERTIFICATE_SIGNED_URI));
                         });
 
-                        it("should redirect to not selected signatory page with transaction id if user is not the applicant and not a signatory", async () => {
+                        it("should redirect to not selected signatory page with transaction id if user is not the applicant and not a signatory and the transaction is not closed", async () => {
                             dissolution.directors = [
                                 { ...generateGetDirector(), email: "random email", approved_at: "2020-07-01" },
                             ];
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(false);
 
                             await request(app())
                                 .get(REDIRECT_GATE_URI)
