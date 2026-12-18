@@ -404,6 +404,30 @@ describe("RedirectController", () => {
                 const updatedSession: DissolutionSession = getSavedSession(session);
                 assert.equal(updatedSession.confirmation, confirmation);
             });
+
+            it("should redirect to confirmation page when the user is not the applicant but is a signatory", async () => {
+                dissolution.created_by = OTHER_USER_EMAIL;
+                dissolution.directors = [{ ...generateGetDirector(), email: USER_EMAIL, approved_at: "2020-07-01" }];
+
+                when(service.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+
+                await request(initApp())
+                    .get(REDIRECT_GATE_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", VIEW_FINAL_CONFIRMATION_URI);
+            });
+
+            it("should redirect to confirmation page when the user is not the applicant and not a signatory", async () => {
+                dissolution.created_by = OTHER_USER_EMAIL;
+                dissolution.directors = [{ ...generateGetDirector(), email: "random email" }];
+
+                when(service.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+
+                await request(initApp())
+                    .get(REDIRECT_GATE_URI)
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", VIEW_FINAL_CONFIRMATION_URI);
+            });
         });
 
         describe("When user has a legacy dissolution (no transaction id)", () => {
@@ -630,6 +654,33 @@ describe("RedirectController", () => {
                                 .get(REDIRECT_GATE_URI)
                                 .expect(StatusCodes.MOVED_TEMPORARILY)
                                 .expect("Location", withTransactionIdInPath(NOT_SELECTED_SIGNATORY));
+                        });
+
+                        // Parity with the legacy journey, where a PAID application sends every user to confirmation
+                        it("should redirect to the confirmation page with transaction id if user is not the applicant but is a signatory and the transaction is closed", async () => {
+                            const confirmation: DissolutionConfirmation = generateDissolutionConfirmation();
+                            dissolution.directors = [
+                                { ...generateGetDirector(), email: USER_EMAIL, approved_at: "2020-07-01" },
+                            ];
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(true);
+                            when(mapper.mapToDissolutionConfirmation(dissolution)).thenReturn(confirmation);
+
+                            await request(app())
+                                .get(REDIRECT_GATE_URI)
+                                .expect(StatusCodes.MOVED_TEMPORARILY)
+                                .expect("Location", withTransactionIdInPath(VIEW_FINAL_CONFIRMATION_URI));
+
+                            assert.equal(getSavedSession(session).confirmation, confirmation);
+                        });
+
+                        it("should redirect to the confirmation page with transaction id if user is not the applicant and not a signatory and the transaction is closed", async () => {
+                            dissolution.directors = [{ ...generateGetDirector(), email: "random email" }];
+                            when(transactionService.isTransactionPaid(TOKEN, TX_ID)).thenResolve(true);
+
+                            await request(app())
+                                .get(REDIRECT_GATE_URI)
+                                .expect(StatusCodes.MOVED_TEMPORARILY)
+                                .expect("Location", withTransactionIdInPath(VIEW_FINAL_CONFIRMATION_URI));
                         });
                     });
                 });
