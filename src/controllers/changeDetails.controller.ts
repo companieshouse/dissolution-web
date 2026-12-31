@@ -93,7 +93,7 @@ export class ChangeDetailsController extends JourneyBaseController {
             return this.redirect(this.journeyPath(CHECK_YOUR_ANSWERS_URI));
         } else {
             await this.directorService.updateSignatory(this.httpContext.request, session, form);
-            this.clearReminderStatus(session, session.signatoryIdToEdit!);
+            this.clearReminderStatus(session, session.signatoryIdToEdit);
             this.cleanUpSession(session);
             this.session.setDissolutionSession(this.httpContext.request, session);
             return this.redirect(this.journeyPath(APPLICATION_IN_PROGRESS_URI));
