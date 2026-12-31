@@ -104,6 +104,55 @@ describe("ViewApplicationStatusMapper", () => {
             assert.isFalse(result.signatories[0].canChange);
         });
 
+        it("should map canSign to true if user email matches signatory email and signatory has not signed", () => {
+            dissolution.directors = [{ ...generateGetDirector(), email: "test@mail.com", approved_at: undefined }];
+
+            const result: ViewApplicationStatus = mapper.mapToViewModel(
+                dissolutionSession,
+                dissolution,
+                true,
+                "test@mail.com"
+            );
+
+            assert.isTrue(result.signatories[0].canSign);
+        });
+
+        it("should map canSign to false if user email does not match signatory email", () => {
+            dissolution.directors = [{ ...generateGetDirector(), email: "test@mail.com", approved_at: undefined }];
+
+            const result: ViewApplicationStatus = mapper.mapToViewModel(
+                dissolutionSession,
+                dissolution,
+                true,
+                "other@mail.com"
+            );
+
+            assert.isFalse(result.signatories[0].canSign);
+        });
+
+        it("should map canSign to false if signatory has already signed, even if user email matches", () => {
+            dissolution.directors = [
+                { ...generateGetDirector(), email: "test@mail.com", approved_at: new Date().toISOString() },
+            ];
+
+            const result: ViewApplicationStatus = mapper.mapToViewModel(
+                dissolutionSession,
+                dissolution,
+                true,
+                "test@mail.com"
+            );
+
+            assert.isFalse(result.signatories[0].canSign);
+        });
+
+        it("should map canSign to false if no user email is provided", () => {
+            dissolution.directors = [{ ...generateGetDirector(), email: "test@mail.com", approved_at: undefined }];
+
+            const result: ViewApplicationStatus = mapper.mapToViewModel(dissolutionSession, dissolution, true);
+
+            assert.isFalse(result.signatories[0].canSign);
+        });
+
         it("should set isReminded to true when a remind entry exists with reminderSent true", () => {
             dissolution = aDissolutionGetResponse()
                 .withDirectors([aDissolutionGetDirector().withOfficerId("abc123").build()])
