@@ -14,7 +14,7 @@
     {% set changeDetailsPath = journeyPath(Paths.APPLICATION_STATUS_CHANGE_URI, { params: { signatoryId: signatory.id } }) %}
     {% set resendEmailPath = journeyPath(Paths.APPLICATION_STATUS_SEND_EMAIL_URI) %}
     {% set resendEmailCellMarkup = resendEmailCell(signatory, loop.index0, resendEmailPath, csrfToken) %}
-    {% set signApplicationPath = journeyPath(Paths.ROOT_URI) %}
+    {% set signApplicationPath = journeyPath(Paths.REDIRECT_GATE_URI) %}
 
     {% set _ = signatoryRows.push([
       {
@@ -31,10 +31,16 @@
         }
       },
       {
-        html: '<a class="govuk-link" href="' + signApplicationPath + '">Sign application</a>' if not signatory.hasApproved else govukTag({
+        html: govukTag({
           text: "Signed",
           classes: "govuk-tag--green"
-        }),
+        }) if signatory.hasApproved else (
+            ('<a class="govuk-link" href="' + signApplicationPath + '">Sign application</a>' if signatory.canSign else
+              govukTag({
+              text: "Not Signed",
+              classes: "govuk-tag--grey"
+            }))
+          ),
         attributes: { id: "status-" + loop.index0 }
       }
     ]) %}

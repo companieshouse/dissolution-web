@@ -13,6 +13,7 @@ export interface ViewApplicationStatusSignatory {
     email: string;
     hasApproved: boolean;
     canChange: boolean;
+    canSign?: boolean;
     isReminded: boolean;
     dateOfBirth?: DateOfBirth;
 }

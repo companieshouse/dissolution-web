@@ -58,7 +58,7 @@ beforeEach(() => {
     when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
     when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
     when(dissolutionService.getApplicationReference(dissolution)).thenReturn(APPLICATION_REFERENCE_NUMBER);
-    when(viewApplicationStatusMapper.mapToViewModel(dissolutionSession, dissolution, true)).thenReturn(
+    when(viewApplicationStatusMapper.mapToViewModel(dissolutionSession, dissolution, true, anything())).thenReturn(
         viewApplicationStatus
     );
 
@@ -172,6 +172,7 @@ describe("ApplicationInProgressController", () => {
                 viewApplicationStatus.signatories = [
                     generateViewApplicationStatusSignatory(),
                     generateViewApplicationStatusSignatory(),
+                    generateViewApplicationStatusSignatory(),
                 ];
 
                 const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
@@ -180,13 +181,15 @@ describe("ApplicationInProgressController", () => {
 
                 assert.isTrue(htmlAssertHelper.selectorExists("#name-0"));
                 assert.isTrue(htmlAssertHelper.selectorExists("#name-1"));
-                assert.isTrue(htmlAssertHelper.selectorDoesNotExist("#name-2"));
+                assert.isTrue(htmlAssertHelper.selectorExists("#name-2"));
+                assert.isTrue(htmlAssertHelper.selectorDoesNotExist("#name-3"));
             });
 
             it("should display the signatory info correctly", async () => {
                 viewApplicationStatus.signatories = [
                     { ...generateViewApplicationStatusSignatory(), name: "Jane Smith", email: "jane@mail.com" },
                     { ...generateViewApplicationStatusSignatory(), name: "John Doe", email: "john@mail.com" },
+                    { ...generateViewApplicationStatusSignatory(), name: "Jane Doe", email: "janedoe@mail.com" },
                 ];
 
                 const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
@@ -200,11 +203,16 @@ describe("ApplicationInProgressController", () => {
                 assert.isTrue(htmlAssertHelper.containsText("#name-1", "John Doe"));
                 assert.isTrue(htmlAssertHelper.containsText("#name-1", "June 1980"));
                 assert.isTrue(htmlAssertHelper.hasText("#email-1", "john@mail.com"));
+
+                assert.isTrue(htmlAssertHelper.containsText("#name-2", "Jane Doe"));
+                assert.isTrue(htmlAssertHelper.containsText("#name-2", "June 1980"));
+                assert.isTrue(htmlAssertHelper.hasText("#email-2", "janedoe@mail.com"));
             });
 
             it("should display the correct signed status for each signatory", async () => {
                 viewApplicationStatus.signatories = [
                     { ...generateViewApplicationStatusSignatory(), hasApproved: true },
+                    { ...generateViewApplicationStatusSignatory(), hasApproved: false, canSign: true },
                     { ...generateViewApplicationStatusSignatory(), hasApproved: false },
                 ];
 
@@ -214,6 +222,7 @@ describe("ApplicationInProgressController", () => {
 
                 assert.isTrue(htmlAssertHelper.hasText("#status-0 .govuk-tag", "Signed"));
                 assert.isTrue(htmlAssertHelper.hasText("#status-1", "Sign application"));
+                assert.isTrue(htmlAssertHelper.hasText("#status-2", "Not Signed"));
             });
 
             describe("change", () => {

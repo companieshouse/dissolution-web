@@ -6,19 +6,21 @@ import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
 import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import { ViewApplicationStatus, ViewApplicationStatusSignatory } from "app/models/view/viewApplicationStatus.model";
+import Optional from "app/models/optional";
 
 @provide(ViewApplicationStatusMapper)
 export default class ViewApplicationStatusMapper {
     public mapToViewModel(
         dissolutionSession: DissolutionSession,
         dissolution: DissolutionGetResponse,
-        isApplicant: boolean
+        isApplicant: boolean,
+        userEmail?: Optional<string>
     ): ViewApplicationStatus {
         return {
             dissolutionSession,
             showChangeColumn: isApplicant,
             signatories: dissolution.directors.map(director =>
-                this.mapToSignatory(dissolutionSession, director, isApplicant)
+                this.mapToSignatory(dissolutionSession, director, isApplicant, userEmail)
             ),
         };
     }
@@ -26,7 +28,8 @@ export default class ViewApplicationStatusMapper {
     private mapToSignatory(
         dissolutionSession: DissolutionSession,
         signatory: DissolutionGetDirector,
-        isApplicant: boolean
+        isApplicant: boolean,
+        userEmail?: Optional<string>
     ): ViewApplicationStatusSignatory {
         const remindEntry = (dissolutionSession.remindDirectorList || []).find(r => r.id === signatory.officer_id);
 
@@ -36,6 +39,7 @@ export default class ViewApplicationStatusMapper {
             email: signatory.email,
             hasApproved: !!signatory.approved_at,
             canChange: isApplicant && !signatory.approved_at,
+            canSign: userEmail === signatory.email && !signatory.approved_at,
             isReminded: !!remindEntry && !!remindEntry.reminderSent,
             dateOfBirth: signatory.date_of_birth,
         };

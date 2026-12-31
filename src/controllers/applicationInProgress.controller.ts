@@ -72,7 +72,8 @@ export class ApplicationInProgressController extends JourneyBaseController {
             viewApplicationStatus: this.viewApplicationStatusMapper.mapToViewModel(
                 dissolutionSession,
                 dissolution,
-                true
+                true,
+                this.session.getUserEmail(this.httpContext.request)
             ),
             companyName: dissolution.company_name,
             companyNumber: dissolution.company_number,
