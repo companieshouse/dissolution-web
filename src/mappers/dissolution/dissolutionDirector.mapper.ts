@@ -1,7 +1,6 @@
 import "reflect-metadata";
 
 import { provide } from "inversify-binding-decorators";
-
 import DissolutionDirectorPatchRequest from "app/models/dto/dissolutionDirectorPatchRequest";
 import DissolutionGetDirector, { isCorporateOfficer } from "app/models/dto/dissolutionGetDirector";
 import ChangeDetailsFormModel from "app/models/form/changeDetails.model";

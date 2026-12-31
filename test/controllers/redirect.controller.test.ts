@@ -322,6 +322,39 @@ describe("RedirectController", () => {
                     .expect(StatusCodes.MOVED_TEMPORARILY)
                     .expect("Location", NOT_SELECTED_SIGNATORY);
             });
+
+            it("should redirect to the specific officer's declaration when multiple unsigned signatorie sahre the same email", async () => {
+                const firstPending: DissolutionGetDirector = {
+                    ...generateGetDirector(),
+                    officer_id: "officer-a",
+                    email: USER_EMAIL,
+                    approved_at: undefined,
+                };
+                const secondPending: DissolutionGetDirector = {
+                    ...generateGetDirector(),
+                    officer_id: "officer-b",
+                    email: USER_EMAIL,
+                    approved_at: undefined,
+                };
+
+                dissolution.directors = [firstPending, secondPending];
+
+                const approval: DissolutionApprovalModel = generateApprovalModel();
+
+                when(service.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+                when(approvalService.getApprovalModel(TOKEN, dissolution, secondPending, anything())).thenResolve(
+                    approval
+                );
+
+                await request(initApp())
+                    .get(REDIRECT_GATE_URI)
+                    .query({ officerId: "officer-b" })
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", ENDORSE_COMPANY_CLOSURE_CERTIFICATE_URI);
+
+                verify(approvalService.getApprovalModel(TOKEN, dissolution, secondPending, anything())).once();
+                verify(approvalService.getApprovalModel(TOKEN, dissolution, firstPending, anything())).never();
+            });
         });
 
         describe("Pending Payment", () => {
