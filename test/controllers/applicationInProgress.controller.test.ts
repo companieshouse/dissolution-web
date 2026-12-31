@@ -14,7 +14,7 @@ import {
 import { createApp } from "./helpers/application.factory";
 import HtmlAssertHelper from "./helpers/htmlAssert.helper";
 
-import "app/controllers/waitForOthersToSign.controller";
+import "app/controllers/applicationInProgress.controller";
 import ViewApplicationStatusMapper from "app/mappers/view-application-status/viewApplicationStatus.mapper";
 import ApplicationStatus from "app/models/dto/applicationStatus.enum";
 import DissolutionStatus from "app/models/dto/dissolutionStatus.enum";
@@ -22,7 +22,7 @@ import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse";
 import OfficerType from "app/models/dto/officerType.enum";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import { ViewApplicationStatus } from "app/models/view/viewApplicationStatus.model";
-import { APPLICATION_STATUS_CHANGE_URI, PAYMENT_REVIEW_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { APPLICATION_STATUS_CHANGE_URI, PAYMENT_REVIEW_URI, APPLICATION_IN_PROGRESS_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
 
@@ -67,113 +67,79 @@ beforeEach(() => {
     });
 });
 
-describe("WaitForOthersToSignController", () => {
+describe("ApplicationInProgressController", () => {
     describe("GET request", () => {
-        it("should render the WaitForOthers page with director text when company is plc", async () => {
+        it("should render the ApplicationInProgress page with director text when there are directors", async () => {
             dissolutionSession.officerType = OfficerType.DIRECTOR;
             dissolutionSession.isMultiDirector = true;
 
-            const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
+            const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
 
             const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-            assert.isTrue(
-                htmlAssertHelper.hasText("h1", "The directors must sign the application before you can submit it")
-            );
+            assert.isTrue(htmlAssertHelper.hasText("h1", "Application in progress"));
             assert.isTrue(
                 htmlAssertHelper.hasText(
-                    "#email",
-                    "We have emailed the directors, or those signing on their behalf, asking them to sign the application. It may take some time for them to do this."
+                    "#status-banner-text",
+                    "The director (or directors) must sign this application before it can be submitted"
                 )
             );
+
+            assert.isTrue(htmlAssertHelper.containsRawText(dissolution.company_number));
+            assert.isTrue(htmlAssertHelper.containsRawText(dissolution.company_name));
+            assert.isTrue(htmlAssertHelper.containsRawText(dissolution.application_reference));
             assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#signed",
-                    "When all directors have signed, we will email you with instructions to pay for and submit the application."
+                htmlAssertHelper.containsRawText(
+                    "An application to strike off and dissolve (close) this company has been started."
                 )
             );
+            assert.isTrue(htmlAssertHelper.hasText("#whats-next", "What happens next"));
+            assert.isTrue(
+                htmlAssertHelper.containsRawText(
+                    "The director (or directors) must sign this application. Once the application is signed, the person who started it can come back to this service, pay the £13 fee and submit it."
+                )
+            );
+            assert.isTrue(htmlAssertHelper.hasText("#details-and-status", "Director details and status"));
+            assert.isTrue(htmlAssertHelper.anyTagHasText("th", "Name"));
+            assert.isTrue(htmlAssertHelper.anyTagHasText("th", "Email Address"));
+            assert.isTrue(htmlAssertHelper.anyTagHasText("th", "Status"));
         });
 
-        it("should render the WaitForOthers page with director text when company is single director plc", async () => {
-            dissolutionSession.officerType = OfficerType.DIRECTOR;
-            dissolutionSession.isMultiDirector = false;
-
-            const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
-
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
-
-            assert.isTrue(
-                htmlAssertHelper.hasText("h1", "The director must sign the application before you can submit it")
-            );
-            assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#email",
-                    "We have emailed the director, or someone signing on their behalf, asking them to sign the application. It may take some time for them to do this."
-                )
-            );
-            assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#signed",
-                    "When the director has signed, we will email you with instructions to pay for and submit the application."
-                )
-            );
-        });
-
-        it("should render the WaitForOthers page with member text when company is llp", async () => {
-            dissolutionSession.officerType = OfficerType.MEMBER;
-            dissolutionSession.isMultiDirector = true;
-
-            const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
-
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
-
-            assert.isTrue(
-                htmlAssertHelper.hasText("h1", "The members must sign the application before you can submit it")
-            );
-            assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#email",
-                    "We have emailed the members, or those signing on their behalf, asking them to sign the application. It may take some time for them to do this."
-                )
-            );
-            assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#signed",
-                    "When all members have signed, we will email you with instructions to pay for and submit the application."
-                )
-            );
-        });
-
-        it("should render the WaitForOthers page with member text when company is single member llp", async () => {
+        it("should render the ApplicationInProgress page with member text when company is LLP plc", async () => {
             dissolutionSession.officerType = OfficerType.MEMBER;
             dissolutionSession.isMultiDirector = false;
 
-            const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
+            const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
 
             const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
             assert.isTrue(
-                htmlAssertHelper.hasText("h1", "The member must sign the application before you can submit it")
-            );
-            assert.isTrue(
                 htmlAssertHelper.hasText(
-                    "#email",
-                    "We have emailed the member, or someone signing on their behalf, asking them to sign the application. It may take some time for them to do this."
+                    "#status-banner-text",
+                    "The member (or members) must sign this application before it can be submitted"
                 )
             );
+
             assert.isTrue(
-                htmlAssertHelper.hasText(
-                    "#signed",
-                    "When the member has signed, we will email you with instructions to pay for and submit the application."
+                htmlAssertHelper.containsRawText(
+                    "The member (or members) must sign this application. Once the application is signed, the person who started it can come back to this service, pay the £13 fee and submit it."
                 )
             );
+
+            assert.isTrue(
+                htmlAssertHelper.containsRawText(
+                    "An application to strike off and dissolve (close) this limited liability partnership (LLP) has been started."
+                )
+            );
+
+            assert.isTrue(htmlAssertHelper.hasText("#details-and-status", "Member details and status"));
         });
 
         it("should redirect applicant to the Payment Review page if all the signatories have signed", async () => {
             dissolution.application_status = ApplicationStatus.PENDING_PAYMENT;
 
             await request(app)
-                .get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI))
+                .get(buildTestUrl(APPLICATION_IN_PROGRESS_URI))
                 .expect(StatusCodes.MOVED_TEMPORARILY)
                 .expect("Location", PAYMENT_REVIEW_URI);
         });
@@ -184,7 +150,7 @@ describe("WaitForOthersToSignController", () => {
             dissolution.application_status = ApplicationStatus.PENDING_APPROVAL;
 
             await request(app)
-                .get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI))
+                .get(buildTestUrl(APPLICATION_IN_PROGRESS_URI))
                 .expect(StatusCodes.MOVED_TEMPORARILY)
                 .expect("Location", PAYMENT_REVIEW_URI);
         });
@@ -194,7 +160,7 @@ describe("WaitForOthersToSignController", () => {
             dissolution.dissolution_status = DissolutionStatus.PENDING;
             dissolution.application_status = ApplicationStatus.PENDING_PAYMENT;
 
-            const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI));
+            const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI));
 
             assert.equal(res.status, StatusCodes.OK);
         });
@@ -206,7 +172,7 @@ describe("WaitForOthersToSignController", () => {
                     generateViewApplicationStatusSignatory(),
                 ];
 
-                const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
+                const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
 
                 const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
@@ -221,14 +187,16 @@ describe("WaitForOthersToSignController", () => {
                     { ...generateViewApplicationStatusSignatory(), name: "John Doe", email: "john@mail.com" },
                 ];
 
-                const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
+                const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
 
                 const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-                assert.isTrue(htmlAssertHelper.hasText("#name-0", "Jane Smith"));
+                assert.isTrue(htmlAssertHelper.containsText("#name-0", "Jane Smith"));
+                assert.isTrue(htmlAssertHelper.containsText("#name-0", "June 1980"));
                 assert.isTrue(htmlAssertHelper.hasText("#email-0", "jane@mail.com"));
 
-                assert.isTrue(htmlAssertHelper.hasText("#name-1", "John Doe"));
+                assert.isTrue(htmlAssertHelper.containsText("#name-1", "John Doe"));
+                assert.isTrue(htmlAssertHelper.containsText("#name-1", "June 1980"));
                 assert.isTrue(htmlAssertHelper.hasText("#email-1", "john@mail.com"));
             });
 
@@ -238,12 +206,12 @@ describe("WaitForOthersToSignController", () => {
                     { ...generateViewApplicationStatusSignatory(), hasApproved: false },
                 ];
 
-                const res = await request(app).get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI)).expect(StatusCodes.OK);
+                const res = await request(app).get(buildTestUrl(APPLICATION_IN_PROGRESS_URI)).expect(StatusCodes.OK);
 
                 const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-                assert.isTrue(htmlAssertHelper.hasText("#signed-0 .govuk-tag", "Signed"));
-                assert.isTrue(htmlAssertHelper.hasText("#signed-1 .govuk-tag", "Not signed"));
+                assert.isTrue(htmlAssertHelper.hasText("#status-0 .govuk-tag", "Signed"));
+                assert.isTrue(htmlAssertHelper.hasText("#status-1", "Sign application"));
             });
 
             describe("change", () => {
@@ -255,7 +223,7 @@ describe("WaitForOthersToSignController", () => {
                     ];
 
                     const res = await request(app)
-                        .get(buildTestUrl(WAIT_FOR_OTHERS_TO_SIGN_URI))
+                        .get(buildTestUrl(APPLICATION_IN_PROGRESS_URI))
                         .expect(StatusCodes.OK);
 
                     const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);

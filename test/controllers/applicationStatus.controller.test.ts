@@ -14,7 +14,7 @@ import { aDissolutionGetDirector } from "../fixtures/dissolutionGetDirector.buil
 import "app/controllers/applicationStatus.controller";
 import ViewApplicationStatusMapper from "app/mappers/view-application-status/viewApplicationStatus.mapper";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { APPLICATION_STATUS_URI, CHANGE_DETAILS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { APPLICATION_STATUS_URI, CHANGE_DETAILS_URI, APPLICATION_IN_PROGRESS_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
@@ -129,7 +129,7 @@ describe("ApplicationStatusController", () => {
                     .post(buildTestUrl(URI))
                     .send({ signatoryId: signatoryId })
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                 verify(
                     dissolutionService.sendEmailNotification(dissolutionSession.companyNumber!, signatoryEmail)
@@ -169,7 +169,7 @@ describe("ApplicationStatusController", () => {
                     .post(buildTestUrl(URI))
                     .send(body)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                 verify(
                     dissolutionService.sendEmailNotification(dissolutionSession.companyNumber!, signatoryEmail)
@@ -263,7 +263,7 @@ describe("ApplicationStatusController", () => {
                     .post(buildTestUrl(URI, { transactionId: TRANSACTION_ID }))
                     .send({ signatoryId })
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                 verify(dissolutionService.resendSignatoryNotification(anything(), signatoryId)).once();
                 verify(dissolutionService.sendEmailNotification(anything(), anything())).never();

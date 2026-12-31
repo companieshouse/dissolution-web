@@ -9,7 +9,7 @@ import OfficerType from "app/models/dto/officerType.enum";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import { ViewApplicationStatus } from "app/models/view/viewApplicationStatus.model";
-import { PAYMENT_REVIEW_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { PAYMENT_REVIEW_URI, APPLICATION_IN_PROGRESS_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
 import TYPES from "app/types";
@@ -20,10 +20,13 @@ interface ViewModel {
     dissolutionSession: DissolutionSession;
     officerType: OfficerType;
     viewApplicationStatus: ViewApplicationStatus;
+    companyName: string;
+    companyNumber: string;
+    applicationReferenceNumber: string;
 }
 
-@controller(WAIT_FOR_OTHERS_TO_SIGN_URI, TYPES.JourneyIdAuthMiddleware)
-export class WaitForOthersToSignController extends JourneyBaseController {
+@controller(APPLICATION_IN_PROGRESS_URI, TYPES.JourneyIdAuthMiddleware)
+export class ApplicationInProgressController extends JourneyBaseController {
     public constructor(
         @inject(SessionService) private readonly session: SessionService,
         @inject(DissolutionService) private readonly dissolutionService: DissolutionService,
@@ -60,6 +63,7 @@ export class WaitForOthersToSignController extends JourneyBaseController {
 
     private async renderView(officerType: OfficerType, dissolution: DissolutionGetResponse): Promise<string> {
         const dissolutionSession: DissolutionSession = this.session.getDissolutionSession(this.httpContext.request)!;
+
         const viewModel: ViewModel = {
             dissolutionSession,
             officerType,
@@ -68,8 +72,11 @@ export class WaitForOthersToSignController extends JourneyBaseController {
                 dissolution,
                 true
             ),
+            companyName: dissolution.company_name,
+            companyNumber: dissolution.company_number,
+            applicationReferenceNumber: dissolution.application_reference,
         };
 
-        return super.render("wait-for-others-to-sign", viewModel);
+        return super.render("application-in-progress", viewModel);
     }
 }

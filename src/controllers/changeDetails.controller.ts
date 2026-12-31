@@ -11,7 +11,7 @@ import ChangeDetailsFormModel from "app/models/form/changeDetails.model";
 import Optional from "app/models/optional";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
 import ValidationErrors from "app/models/view/validationErrors.model";
-import { CHANGE_DETAILS_URI, CHECK_YOUR_ANSWERS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { APPLICATION_IN_PROGRESS_URI, CHANGE_DETAILS_URI, CHECK_YOUR_ANSWERS_URI } from "app/paths";
 import changeDetailsSchema from "app/schemas/changeDetails.schema";
 import DissolutionDirectorService from "app/services/dissolution/dissolutionDirector.service";
 import SessionService from "app/services/session/session.service";
@@ -93,10 +93,15 @@ export class ChangeDetailsController extends JourneyBaseController {
             return this.redirect(this.journeyPath(CHECK_YOUR_ANSWERS_URI));
         } else {
             await this.directorService.updateSignatory(this.httpContext.request, session, form);
+            this.clearReminderStatus(session, session.signatoryIdToEdit!);
             this.cleanUpSession(session);
             this.session.setDissolutionSession(this.httpContext.request, session);
-            return this.redirect(this.journeyPath(WAIT_FOR_OTHERS_TO_SIGN_URI));
+            return this.redirect(this.journeyPath(APPLICATION_IN_PROGRESS_URI));
         }
+    }
+
+    private clearReminderStatus(session: DissolutionSession, signatoryId: string): void {
+        session.remindDirectorList = (session.remindDirectorList || []).filter(r => r.id !== signatoryId);
     }
 
     private cleanUpSession(session: DissolutionSession) {
@@ -136,7 +141,7 @@ export class ChangeDetailsController extends JourneyBaseController {
     }
 
     private getBackLink(session: DissolutionSession): string {
-        return session.isFromCheckAnswers ? CHECK_YOUR_ANSWERS_URI : WAIT_FOR_OTHERS_TO_SIGN_URI;
+        return session.isFromCheckAnswers ? CHECK_YOUR_ANSWERS_URI : APPLICATION_IN_PROGRESS_URI;
     }
 
     private updateSignatoryInfoInSession(session: DissolutionSession, body: ChangeDetailsFormModel) {

@@ -4,7 +4,7 @@ import { RedirectResult } from "inversify-express-utils/lib/results";
 import { StatusCodes } from "http-status-codes";
 import { FrontendError } from "app/errors/frontendError.error";
 import DissolutionSession from "app/models/session/dissolutionSession.model";
-import { APPLICATION_STATUS_URI, CHANGE_DETAILS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { APPLICATION_IN_PROGRESS_URI, APPLICATION_STATUS_URI, CHANGE_DETAILS_URI } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import FormValidator from "app/utils/formValidator.util";
 import RichFormValidator from "app/utils/richFormValidator.util";
@@ -68,7 +68,7 @@ export class ApplicationStatusController extends JourneyBaseController {
 
         this.sessionService.updateRemindDirectorList(this.httpContext.request, signatoryId, reminderSent);
 
-        return super.redirect(this.journeyPath(WAIT_FOR_OTHERS_TO_SIGN_URI));
+        return super.redirect(this.journeyPath(APPLICATION_IN_PROGRESS_URI));
     }
 
     private async sendEmailNotification(

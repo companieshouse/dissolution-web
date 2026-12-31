@@ -31,7 +31,7 @@ import {
     SEARCH_COMPANY_URI,
     SELECT_DIRECTOR_URI,
     VIEW_FINAL_CONFIRMATION_URI,
-    WAIT_FOR_OTHERS_TO_SIGN_URI,
+    APPLICATION_IN_PROGRESS_URI,
 } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
@@ -291,7 +291,7 @@ describe("RedirectController", () => {
                 await request(initApp())
                     .get(REDIRECT_GATE_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
             });
 
             it("should redirect to certificate signed page when the user is not the applicant but has already signed ", async () => {
@@ -419,7 +419,7 @@ describe("RedirectController", () => {
                 await request(initApp({ isTransactionsEnabled: true }))
                     .get(REDIRECT_GATE_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                 verify(transactionService.createTransaction(anything(), anything(), anything(), anything())).never();
                 assert.isUndefined(getSavedSession(session).transactionId);
@@ -527,7 +527,7 @@ describe("RedirectController", () => {
                             await request(app())
                                 .get(REDIRECT_GATE_URI)
                                 .expect(StatusCodes.MOVED_TEMPORARILY)
-                                .expect("Location", withTransactionIdInPath(WAIT_FOR_OTHERS_TO_SIGN_URI));
+                                .expect("Location", withTransactionIdInPath(APPLICATION_IN_PROGRESS_URI));
                         });
 
                         it("should redirect to certificate signed page with transaction id if user is not the applicant but has signed", async () => {

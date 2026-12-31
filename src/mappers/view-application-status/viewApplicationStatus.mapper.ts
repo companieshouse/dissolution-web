@@ -37,6 +37,7 @@ export default class ViewApplicationStatusMapper {
             hasApproved: !!signatory.approved_at,
             canChange: isApplicant && !signatory.approved_at,
             isReminded: !!remindEntry && !!remindEntry.reminderSent,
+            dateOfBirth: signatory.date_of_birth,
         };
     }
 

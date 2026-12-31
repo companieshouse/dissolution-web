@@ -20,7 +20,7 @@ import {
     SEARCH_COMPANY_URI,
     SELECT_DIRECTOR_URI,
     VIEW_FINAL_CONFIRMATION_URI,
-    WAIT_FOR_OTHERS_TO_SIGN_URI,
+    APPLICATION_IN_PROGRESS_URI,
 } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
@@ -217,7 +217,7 @@ export class RedirectController extends JourneyBaseController {
         }
 
         if (this.isApplicant(dissolution, userEmail)) {
-            return { session, redirectUri: WAIT_FOR_OTHERS_TO_SIGN_URI };
+            return { session, redirectUri: APPLICATION_IN_PROGRESS_URI };
         }
 
         if (signatoriesForUser.length > 0) {

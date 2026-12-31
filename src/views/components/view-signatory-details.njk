@@ -1,0 +1,59 @@
+{% from "govuk/components/table/macro.njk"  import govukTable %}
+{% from "govuk/components/tag/macro.njk"    import govukTag %}
+
+{% from "components/resend-email-cell.njk" import resendEmailCell %}
+
+<div class="govuk-grid-row govuk-!-margin-top-4">
+  <div class="govuk-grid-column-two-thirds">
+    <h2 id="details-and-status" class="govuk-heading-l">{{officerType | capitalize}} details and status</h2>
+  </div>
+
+  {% set signatoryRows = [] %}
+  {% for signatory in viewApplicationStatus.signatories %}
+    {% set monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"] %}
+    {% set changeDetailsPath = journeyPath(Paths.APPLICATION_STATUS_CHANGE_URI, { params: { signatoryId: signatory.id } }) %}
+    {% set resendEmailPath = journeyPath(Paths.APPLICATION_STATUS_SEND_EMAIL_URI) %}
+    {% set resendEmailCellMarkup = resendEmailCell(signatory, loop.index0, resendEmailPath, csrfToken) %}
+    {% set signApplicationPath = journeyPath(Paths.ROOT_URI) %}
+
+    {% set _ = signatoryRows.push([
+      {
+        html: signatory.name + '<br><span class="govuk-body-s">' + monthNames[signatory.dateOfBirth.month - 1] + ' ' + signatory.dateOfBirth.year + '</span>',
+        attributes: { id: "name-" + loop.index0 }
+      },
+      {
+        html: (signatory.email
+          + ('<p><a id="change-email-' + loop.index0 + '" class="govuk-link" href="' + changeDetailsPath + '" data-event-id="change-email-link">Change email address</a></p>' if signatory.canChange else '')
+          + (resendEmailCellMarkup if not signatory.hasApproved else '')
+        ),
+        attributes: {
+          id: "email-" + loop.index0
+        }
+      },
+      {
+        html: '<a class="govuk-link" href="' + signApplicationPath + '">Sign application</a>' if not signatory.hasApproved else govukTag({
+          text: "Signed",
+          classes: "govuk-tag--green"
+        }),
+        attributes: { id: "status-" + loop.index0 }
+      }
+    ]) %}
+  {% endfor %}
+
+  <div class="govuk-grid-column-full">
+    {{ govukTable({
+      head: [
+        {
+          text: "Name"
+        },
+        {
+          text: "Email Address"
+        },
+        {
+          text: "Status"
+        }
+      ],
+      rows: signatoryRows
+    }) }}
+  </div>
+</div>
