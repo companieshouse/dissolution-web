@@ -143,18 +143,14 @@ export class RedirectController extends JourneyBaseController {
         dissolution: DissolutionGetResponse,
         session: DissolutionSession
     ): Promise<SessionRedirectOptions> {
-        const userEmail: string = this.sessionService.getUserEmail(this.httpContext.request)!;
+        const token: string = this.sessionService.getAccessToken(this.httpContext.request);
+        const isPaid: boolean = await this.transactionService.isTransactionPaid(token, dissolution.transaction_id!);
 
-        if (this.isApplicant(dissolution, userEmail)) {
-            const token: string = this.sessionService.getAccessToken(this.httpContext.request);
-            const isPaid: boolean = await this.transactionService.isTransactionPaid(token, dissolution.transaction_id!);
-
-            if (isPaid) {
-                session.confirmation = this.mapper.mapToDissolutionConfirmation(dissolution);
-                // needed for analytics
-                session.paymentType = this.paymentMapper.mapToPaymentType(dissolution.payment_method);
-                return { session, redirectUri: VIEW_FINAL_CONFIRMATION_URI };
-            }
+        if (isPaid) {
+            session.confirmation = this.mapper.mapToDissolutionConfirmation(dissolution);
+            // needed for analytics
+            session.paymentType = this.paymentMapper.mapToPaymentType(dissolution.payment_method);
+            return { session, redirectUri: VIEW_FINAL_CONFIRMATION_URI };
         }
 
         return this.handlePendingPaymentRedirect(dissolution, session);
