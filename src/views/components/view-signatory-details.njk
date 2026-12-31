@@ -22,7 +22,7 @@
         attributes: { id: "name-" + loop.index0 }
       },
       {
-        html: (signatory.email
+        html: ((signatory.email | escape)
           + ('<p><a id="change-email-' + loop.index0 + '" class="govuk-link" href="' + changeDetailsPath + '" data-event-id="change-email-link">Change email address</a></p>' if signatory.canChange else '')
           + (resendEmailCellMarkup if not signatory.hasApproved else '')
         ),
