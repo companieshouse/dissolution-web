@@ -30,7 +30,6 @@ import TYPES from "app/types";
 import TransactionService from "app/services/transaction/transaction.service";
 import { DESCRIPTION, REFERENCE } from "app/constants/app.const";
 import DissolutionStatus from "app/models/dto/dissolutionStatus.enum";
-import { off } from "process";
 
 type SessionWithJourneyOptions = {
     session: DissolutionSession;

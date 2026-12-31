@@ -323,7 +323,7 @@ describe("RedirectController", () => {
                     .expect("Location", NOT_SELECTED_SIGNATORY);
             });
 
-            it("should redirect to the specific officer's declaration when multiple unsigned signatorie sahre the same email", async () => {
+            it("should redirect to the specific officer's declaration when multiple unsigned signatories share the same email", async () => {
                 const firstPending: DissolutionGetDirector = {
                     ...generateGetDirector(),
                     officer_id: "officer-a",
@@ -354,6 +354,9 @@ describe("RedirectController", () => {
 
                 verify(approvalService.getApprovalModel(TOKEN, dissolution, secondPending, anything())).once();
                 verify(approvalService.getApprovalModel(TOKEN, dissolution, firstPending, anything())).never();
+
+                const updatedSession: DissolutionSession = getSavedSession(session);
+                assert.equal(updatedSession.approval, approval);
             });
         });
 
