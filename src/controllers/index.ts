@@ -20,6 +20,6 @@ import "app/controllers/selectDirector.controller";
 import "app/controllers/selectSignatories.controller";
 import "app/controllers/viewCompanyInformation.controller";
 import "app/controllers/viewFinalConfirmation.controller";
-import "app/controllers/waitForOthersToSign.controller";
 import "app/controllers/whoToTell.controller";
 import "app/controllers/stopScreenBankAccount.controller";
+import "app/controllers/applicationInProgress.controller";

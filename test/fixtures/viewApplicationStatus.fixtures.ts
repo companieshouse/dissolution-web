@@ -18,5 +18,6 @@ export function generateViewApplicationStatusSignatory(): ViewApplicationStatusS
         hasApproved: true,
         canChange: false,
         isReminded: false,
+        dateOfBirth: { month: 6, year: 1980 },
     };
 }

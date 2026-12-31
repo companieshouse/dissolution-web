@@ -13,7 +13,7 @@ import "app/controllers/changeDetails.controller";
 import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
 import OfficerType from "app/models/dto/officerType.enum";
 import ChangeDetailsFormModel from "app/models/form/changeDetails.model";
-import { CHANGE_DETAILS_URI, CHECK_YOUR_ANSWERS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import { CHANGE_DETAILS_URI, CHECK_YOUR_ANSWERS_URI, APPLICATION_IN_PROGRESS_URI } from "app/paths";
 import DissolutionDirectorService from "app/services/dissolution/dissolutionDirector.service";
 import SessionService from "app/services/session/session.service";
 import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
@@ -389,7 +389,7 @@ describe("ChangeDetailsController", () => {
                         .post(URI)
                         .send(updatedDetails)
                         .expect(StatusCodes.MOVED_TEMPORARILY)
-                        .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                        .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                     verify(
                         directorService.updateSignatory(
@@ -399,7 +399,7 @@ describe("ChangeDetailsController", () => {
                         )
                     ).once();
                     assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
-                    assert.equal(res.header.location, WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    assert.equal(res.header.location, APPLICATION_IN_PROGRESS_URI);
                 });
 
                 it("should update the signatory and redirect to the wait for others to sign screen if validation passes for a corporate director", async () => {
@@ -420,7 +420,7 @@ describe("ChangeDetailsController", () => {
                         .post(URI)
                         .send(updatedDetails)
                         .expect(StatusCodes.MOVED_TEMPORARILY)
-                        .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                        .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                     verify(
                         directorService.updateSignatory(
@@ -430,7 +430,7 @@ describe("ChangeDetailsController", () => {
                         )
                     ).once();
                     assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
-                    assert.equal(res.header.location, WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    assert.equal(res.header.location, APPLICATION_IN_PROGRESS_URI);
                 });
 
                 it("should clean up the session after updating the signatory", async () => {
@@ -442,6 +442,8 @@ describe("ChangeDetailsController", () => {
                         .withSignatoryIdToEdit(SIGNATORY_ID)
                         .withSignatoryToEdit(signatoryToEdit)
                         .withIsFromCheckAnswers(false)
+                        .withRemindDirector(SIGNATORY_ID, true)
+                        .withRemindDirector("some-other-signatory-id", true)
                         .build();
 
                     when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
@@ -454,6 +456,10 @@ describe("ChangeDetailsController", () => {
                     verify(session.setDissolutionSession(anything(), dissolutionSession)).once();
                     assert.isUndefined(dissolutionSession.signatoryToEdit);
                     assert.isUndefined(dissolutionSession.isFromCheckAnswers);
+                    assert.isUndefined(dissolutionSession.remindDirectorList?.find(r => r.id === SIGNATORY_ID));
+                    assert.isDefined(
+                        dissolutionSession.remindDirectorList?.find(r => r.id === "some-other-signatory-id")
+                    );
                 });
 
                 it("should return an error and not clean up the session if updating the signatory fails", async () => {

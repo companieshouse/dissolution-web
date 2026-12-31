@@ -31,7 +31,7 @@ import {
     SEARCH_COMPANY_URI,
     SELECT_DIRECTOR_URI,
     VIEW_FINAL_CONFIRMATION_URI,
-    WAIT_FOR_OTHERS_TO_SIGN_URI,
+    APPLICATION_IN_PROGRESS_URI,
 } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
@@ -291,7 +291,7 @@ describe("RedirectController", () => {
                 await request(initApp())
                     .get(REDIRECT_GATE_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
             });
 
             it("should redirect to certificate signed page when the user is not the applicant but has already signed ", async () => {
@@ -321,6 +321,42 @@ describe("RedirectController", () => {
                     .get(REDIRECT_GATE_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
                     .expect("Location", NOT_SELECTED_SIGNATORY);
+            });
+
+            it("should redirect to the specific officer's declaration when multiple unsigned signatories share the same email", async () => {
+                const firstPending: DissolutionGetDirector = {
+                    ...generateGetDirector(),
+                    officer_id: "officer-a",
+                    email: USER_EMAIL,
+                    approved_at: undefined,
+                };
+                const secondPending: DissolutionGetDirector = {
+                    ...generateGetDirector(),
+                    officer_id: "officer-b",
+                    email: USER_EMAIL,
+                    approved_at: undefined,
+                };
+
+                dissolution.directors = [firstPending, secondPending];
+
+                const approval: DissolutionApprovalModel = generateApprovalModel();
+
+                when(service.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+                when(approvalService.getApprovalModel(TOKEN, dissolution, secondPending, anything())).thenResolve(
+                    approval
+                );
+
+                await request(initApp())
+                    .get(REDIRECT_GATE_URI)
+                    .query({ officerId: "officer-b" })
+                    .expect(StatusCodes.MOVED_TEMPORARILY)
+                    .expect("Location", ENDORSE_COMPANY_CLOSURE_CERTIFICATE_URI);
+
+                verify(approvalService.getApprovalModel(TOKEN, dissolution, secondPending, anything())).once();
+                verify(approvalService.getApprovalModel(TOKEN, dissolution, firstPending, anything())).never();
+
+                const updatedSession: DissolutionSession = getSavedSession(session);
+                assert.equal(updatedSession.approval, approval);
             });
         });
 
@@ -419,7 +455,7 @@ describe("RedirectController", () => {
                 await request(initApp({ isTransactionsEnabled: true }))
                     .get(REDIRECT_GATE_URI)
                     .expect(StatusCodes.MOVED_TEMPORARILY)
-                    .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+                    .expect("Location", APPLICATION_IN_PROGRESS_URI);
 
                 verify(transactionService.createTransaction(anything(), anything(), anything(), anything())).never();
                 assert.isUndefined(getSavedSession(session).transactionId);
@@ -527,7 +563,7 @@ describe("RedirectController", () => {
                             await request(app())
                                 .get(REDIRECT_GATE_URI)
                                 .expect(StatusCodes.MOVED_TEMPORARILY)
-                                .expect("Location", withTransactionIdInPath(WAIT_FOR_OTHERS_TO_SIGN_URI));
+                                .expect("Location", withTransactionIdInPath(APPLICATION_IN_PROGRESS_URI));
                         });
 
                         it("should redirect to certificate signed page with transaction id if user is not the applicant but has signed", async () => {

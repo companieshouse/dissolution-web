@@ -20,7 +20,7 @@ import {
     SEARCH_COMPANY_URI,
     SELECT_DIRECTOR_URI,
     VIEW_FINAL_CONFIRMATION_URI,
-    WAIT_FOR_OTHERS_TO_SIGN_URI,
+    APPLICATION_IN_PROGRESS_URI,
 } from "app/paths";
 import DissolutionService from "app/services/dissolution/dissolution.service";
 import SessionService from "app/services/session/session.service";
@@ -56,7 +56,7 @@ export class RedirectController extends JourneyBaseController {
     }
 
     @httpGet("")
-    public async get(): Promise<RedirectResult> {
+    public async get(@queryParam("officerId") officerId?: string): Promise<RedirectResult> {
         const session: DissolutionSession = this.sessionService.getDissolutionSession(this.httpContext.request)!;
         const dissolution: Optional<DissolutionGetResponse> = await this.getDissolution(session);
 
@@ -65,8 +65,8 @@ export class RedirectController extends JourneyBaseController {
         }
 
         const opts: SessionRedirectOptions = dissolution.transaction_id
-            ? await this.handleTransactionModelDissolution(dissolution, session)
-            : await this.handleDissolutionApplication(dissolution, session);
+            ? await this.handleTransactionModelDissolution(dissolution, session, officerId)
+            : await this.handleDissolutionApplication(dissolution, session, officerId);
 
         return this.saveSessionAndRedirect(opts);
     }
@@ -119,7 +119,8 @@ export class RedirectController extends JourneyBaseController {
 
     private async handleTransactionModelDissolution(
         dissolution: DissolutionGetResponse,
-        session: DissolutionSession
+        session: DissolutionSession,
+        officer_id?: string
     ): Promise<SessionRedirectOptions> {
         session.transactionId = dissolution.transaction_id;
         const options: JourneyPathOptions = { transactionId: dissolution.transaction_id };
@@ -129,7 +130,7 @@ export class RedirectController extends JourneyBaseController {
                 return { session, redirectUri: SELECT_DIRECTOR_URI, options };
             case DissolutionStatus.PENDING:
                 return {
-                    ...(await this.handlePendingApprovalRedirect(dissolution, session)),
+                    ...(await this.handlePendingApprovalRedirect(dissolution, session, officer_id)),
                     options,
                 };
             case DissolutionStatus.SUBMITTED:
@@ -162,7 +163,8 @@ export class RedirectController extends JourneyBaseController {
 
     private async handleDissolutionApplication(
         dissolution: DissolutionGetResponse,
-        session: DissolutionSession
+        session: DissolutionSession,
+        officerId?: string
     ): Promise<SessionRedirectOptions> {
         session.applicationReferenceNumber = dissolution.application_reference;
 
@@ -173,7 +175,7 @@ export class RedirectController extends JourneyBaseController {
             case ApplicationStatus.PENDING_PAYMENT:
                 return this.handlePendingPaymentRedirect(dissolution, session);
             case ApplicationStatus.PENDING_APPROVAL:
-                return await this.handlePendingApprovalRedirect(dissolution, session);
+                return await this.handlePendingApprovalRedirect(dissolution, session, officerId);
             default:
                 throw new Error(`Unexpected application status received ${dissolution.application_status}`);
         }
@@ -203,12 +205,13 @@ export class RedirectController extends JourneyBaseController {
 
     private async handlePendingApprovalRedirect(
         dissolution: DissolutionGetResponse,
-        session: DissolutionSession
+        session: DissolutionSession,
+        officerId?: string
     ): Promise<SessionRedirectOptions> {
         const userEmail: string = this.sessionService.getUserEmail(this.httpContext.request)!;
         const signatoriesForUser: DissolutionGetDirector[] = this.getSignatoriesForUser(dissolution, userEmail);
-        const signatoryPendingApproval: Optional<DissolutionGetDirector> = signatoriesForUser.find(
-            signatory => !signatory.approved_at
+        const signatoryPendingApproval: Optional<DissolutionGetDirector> = signatoriesForUser.find(signatory =>
+            officerId ? signatory.officer_id === officerId && !signatory.approved_at : !signatory.approved_at
         );
 
         if (signatoryPendingApproval) {
@@ -217,7 +220,7 @@ export class RedirectController extends JourneyBaseController {
         }
 
         if (this.isApplicant(dissolution, userEmail)) {
-            return { session, redirectUri: WAIT_FOR_OTHERS_TO_SIGN_URI };
+            return { session, redirectUri: APPLICATION_IN_PROGRESS_URI };
         }
 
         if (signatoriesForUser.length > 0) {
