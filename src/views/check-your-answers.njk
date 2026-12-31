@@ -10,7 +10,7 @@
   {{
     govukBackLink({
       text: 'Back',
-      href: backUri
+      href: journeyPath(backUri)
     })
   }}
   <div class="govuk-grid-row">
@@ -20,39 +20,33 @@
         <h2 class="govuk-heading-m director-name-header">{{ director.name }}</h2>
         {{
           govukSummaryList({
-            classes: 'govuk-!-margin-bottom-0',
+            classes: 'govuk-!-margin-bottom-4',
             attributes: { id: 'director-details-' + loop.index0 },
             rows: [
               {
                 key: {
-                  text: "Will sign"
+                  text: "Name"
                 },
                 value: {
-                  text: director.isDirectorSigning
+                  text: director.onBehalfName or director.name
                 },
-                classes: "director-signing"
+                classes: ('director-on-behalf-name' if director.onBehalfName else 'director-name')
               },
               {
                 key: {
-                  text: "Name of a person signing"
-                },
-                value: {
-                  text: director.onBehalfName
-                },
-                classes: "director-on-behalf-name"
-              } if director.isDirectorSigning === 'No',
-              {
-                key: {
-                  text: director.isDirectorSigning | asEmailLabel
+                  text: "Email address"
                 },
                 value: {
                   text: director.email
                 },
                 actions: {
-                  items: [{
-                    href: Paths.SELECT_DIRECTOR_URI,
+                    items: [{
+                    href:  journeyPath(Paths.APPLICATION_STATUS_URI + '/:signatoryId/change', { params: { signatoryId: director.id } }) + '?check_answers=true',
                     text: "Change",
-                    visuallyHiddenText: "email address"
+                    visuallyHiddenText: "email address for " + (director.onBehalfName or director.name),
+                    attributes: {
+                      'data-event-id': 'change-email-link'
+                    }
                   }]
                 },
                 classes: "director-email"
@@ -62,7 +56,16 @@
         }}
       {% endfor %}
 
+      {% if isMultiDirector %}
+        <p class="govuk-body govuk-!-margin-top-4">
+          <a id="change-signatories" class="govuk-link" data-event-id="change-which-director-will-sign-link" href="{{ journeyPath(Paths.SELECT_SIGNATORIES_URI) }}">Change which director will sign</a>
+        </p>
+      {% endif %}
+
       <form method="post">
+
+        {% include "components/csrf_token.njk" %}
+
         {{
           govukButton({
             text: 'Continue',

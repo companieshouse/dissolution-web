@@ -1,16 +1,10 @@
 const gulp = require('gulp');
 const ts = require('gulp-typescript');
-const sass = require('gulp-sass');
 const del = require('del');
-sass.compiler = require('sass');
-nodemon = require('gulp-nodemon');
 const tsProject = ts.createProject('tsconfig.prod.json');
 const paths = {
     build: ['dist'],
     pages: ['src/views'],
-    public: ['src/public'],
-    sassSrc: ['src/public/sass'],
-    sassDest: ['src/public/css'],
     src: ['src'],
     nodeModules: ['node_modules'],
     govukfrontend: ['node_modules/govuk-frontend']
@@ -19,14 +13,6 @@ const paths = {
 gulp.task('clean:build', async function () {
     return del.sync(paths.build);
 });
-
-gulp.task('start:watch', async () => nodemon({
-    script: paths.build + '/app.js',
-    watch: paths.src,
-    ext: 'ts, njk',
-    tasks: ['build'],
-    env: { 'DEBUG': 'Application,Request,Response' }
-}));
 
 gulp.task('copy-views', function () {
     return gulp.src(paths.pages + '/**/*').pipe(gulp.dest(paths.build + '/views'));

@@ -1,60 +1,85 @@
-import { inject } from "inversify"
-import { controller, httpGet, requestParam } from "inversify-express-utils"
-import { RedirectResult } from "inversify-express-utils/dts/results"
+import { inject } from "inversify";
+import { controller, httpGet, httpPost, queryParam, requestBody, requestParam } from "inversify-express-utils";
+import { RedirectResult } from "inversify-express-utils/lib/results";
+import { StatusCodes } from "http-status-codes";
+import { FrontendError } from "app/errors/frontendError.error";
+import DissolutionSession from "app/models/session/dissolutionSession.model";
+import { APPLICATION_STATUS_URI, CHANGE_DETAILS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import DissolutionService from "app/services/dissolution/dissolution.service";
+import FormValidator from "app/utils/formValidator.util";
+import RichFormValidator from "app/utils/richFormValidator.util";
+import SessionService from "app/services/session/session.service";
+import ResendEmailFormModel from "app/models/form/resendEmail.model";
+import TYPES from "app/types";
+import JourneyPathService from "app/services/session/journeyPath.service";
+import JourneyBaseController from "app/controllers/JourneyBase.controller";
+import resendEmailSchema from "app/schemas/resendEmail.schema";
+import { hasCompanyNumberAndTransactionIdInRequest } from "app/utils/transaction.util";
 
-import BaseController from "app/controllers/base.controller"
-import ViewApplicationStatusMapper from "app/mappers/view-application-status/viewApplicationStatus.mapper"
-import DissolutionGetResponse from "app/models/dto/dissolutionGetResponse"
-import Optional from "app/models/optional"
-import DissolutionSession from "app/models/session/dissolutionSession.model"
-import { APPLICATION_STATUS_URI, CHANGE_DETAILS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths"
-import DissolutionService from "app/services/dissolution/dissolution.service"
-import SessionService from "app/services/session/session.service"
-
-@controller(APPLICATION_STATUS_URI)
-export class ApplicationStatusController extends BaseController {
-
-    public constructor (
-    @inject(SessionService) private session: SessionService,
-    @inject(DissolutionService) private dissolutionService: DissolutionService,
-    @inject(ViewApplicationStatusMapper) private viewApplicationStatusMapper: ViewApplicationStatusMapper
+@controller(APPLICATION_STATUS_URI, TYPES.JourneyIdAuthMiddleware)
+export class ApplicationStatusController extends JourneyBaseController {
+    public constructor(
+        @inject(SessionService) private readonly sessionService: SessionService,
+        @inject(DissolutionService) private readonly dissolutionService: DissolutionService,
+        @inject(RichFormValidator) private readonly validator: FormValidator,
+        @inject(JourneyPathService) readonly journeyPathService: JourneyPathService
     ) {
-        super()
+        super(journeyPathService);
     }
 
-    @httpGet('/:signatoryId/change')
-    public async change (@requestParam('signatoryId') signatoryId: string): Promise<RedirectResult> {
-        const dissolutionSession: DissolutionSession = this.session.getDissolutionSession(this.httpContext.request)!
+    @httpGet("/:signatoryId/change")
+    public async change(
+        @requestParam("signatoryId") signatoryId: string,
+        @queryParam("check_answers") isFromCheckAnswers: string
+    ): Promise<RedirectResult> {
+        const dissolutionSession: DissolutionSession = this.sessionService.getDissolutionSession(
+            this.httpContext.request
+        )!;
+        dissolutionSession.signatoryIdToEdit = signatoryId;
+        dissolutionSession.isFromCheckAnswers = isFromCheckAnswers === "true";
 
-        dissolutionSession.signatoryIdToEdit = signatoryId
+        this.sessionService.setDissolutionSession(this.httpContext.request, dissolutionSession);
 
-        this.session.setDissolutionSession(this.httpContext.request, dissolutionSession)
-
-        return super.redirect(CHANGE_DETAILS_URI)
+        return super.redirect(this.journeyPath(CHANGE_DETAILS_URI));
     }
 
-    @httpGet('/:signatoryEmail/send-email')
-    public async resend (@requestParam('signatoryEmail') signatoryEmail: string): Promise<RedirectResult> {
+    @httpPost("/send-email")
+    public async resend(@requestBody() body: ResendEmailFormModel): Promise<RedirectResult> {
+        const errors = this.validator.validate(body, resendEmailSchema());
 
-        const dissolutionSession: DissolutionSession = this.session.getDissolutionSession(this.httpContext.request)!
+        if (errors) {
+            throw new FrontendError("Invalid signatory id", StatusCodes.BAD_REQUEST);
+        }
 
-        const dissolution: Optional<DissolutionGetResponse> = await this.dissolutionService.getDissolution(
-            this.session.getAccessToken(this.httpContext.request),
-            dissolutionSession
-        )
+        const companyNumber = this.sessionService.requireDissolutionCompanyNumber(this.httpContext.request);
+        const signatoryId = body.signatoryId!;
 
-        const reminderSent: boolean = await this.dissolutionService.sendEmailNotification(dissolutionSession.companyNumber!, signatoryEmail)
+        const signatoryEmail = await this.dissolutionService.getDissolutionSignatoryEmail(
+            this.sessionService.getAccessToken(this.httpContext.request),
+            companyNumber,
+            signatoryId
+        );
 
-        this.viewApplicationStatusMapper.mapToViewModel(dissolutionSession, dissolution!, true).signatories.forEach(signatory => {
-            if (signatory.email === signatoryEmail) {
-                const id: string = signatory.id
-                dissolutionSession.remindDirectorList.push({ id, reminderSent })
-            }
-        })
+        if (!signatoryEmail) {
+            throw new FrontendError("Signatory email not found", StatusCodes.NOT_FOUND);
+        }
 
-        this.session.setDissolutionSession(this.httpContext.request, dissolutionSession)
+        const reminderSent: boolean = await this.sendEmailNotification(companyNumber, signatoryEmail, signatoryId);
 
-        return super.redirect(WAIT_FOR_OTHERS_TO_SIGN_URI)
+        this.sessionService.updateRemindDirectorList(this.httpContext.request, signatoryId, reminderSent);
+
+        return super.redirect(this.journeyPath(WAIT_FOR_OTHERS_TO_SIGN_URI));
     }
 
+    private async sendEmailNotification(
+        companyNumber: string,
+        signatoryEmail: string,
+        signatoryId: string
+    ): Promise<boolean> {
+        if (hasCompanyNumberAndTransactionIdInRequest(this.httpContext.request)) {
+            return this.dissolutionService.resendSignatoryNotification(this.httpContext.request, signatoryId);
+        } else {
+            return this.dissolutionService.sendEmailNotification(companyNumber, signatoryEmail);
+        }
+    }
 }

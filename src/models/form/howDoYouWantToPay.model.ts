@@ -1,5 +1,6 @@
-import PaymentType from "../dto/paymentType.enum"
+import PaymentType from "../dto/paymentType.enum";
 
 export default interface HowDoYouWantToPayModel {
-  paymentType?: PaymentType
+    paymentType?: PaymentType;
+    _csrf?: string;
 }

@@ -1,3 +1,4 @@
 export default interface SelectSignatoriesFormModel {
-  signatories?: string[]
+    signatories?: string[];
+    _csrf?: string;
 }

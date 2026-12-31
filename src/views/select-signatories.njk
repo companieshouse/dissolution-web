@@ -3,15 +3,20 @@
 {% from 'govuk/components/back-link/macro.njk'     import govukBackLink %}
 {% from 'govuk/components/error-summary/macro.njk' import govukErrorSummary %}
 {% from "govuk/components/checkboxes/macro.njk"    import govukCheckboxes %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from 'govuk/components/button/macro.njk'        import govukButton %}
 
-{% set title = "Which directors will be signing the application? - " + pageTitleSuffix %}
+{% if isApplicantADirector %}
+  {% set title = "Which other " + officerType + "s will sign the application? - " + pageTitleSuffix %}
+{% else %}
+  {% set title = "Which " + officerType + "s will sign the application? - " + pageTitleSuffix %}
+{% endif %}
 
 {% block content %}
   {{
     govukBackLink({
       text: 'Back',
-      href: Paths.SELECT_DIRECTOR_URI
+      href: journeyPath(Paths.SELECT_DIRECTOR_URI)
     })
   }}
 
@@ -21,19 +26,22 @@
       {% include 'components/errors/error-summary.njk' %}
 
       <form method="post">
+
+        {% include "components/csrf_token.njk" %}
+
         {{
           govukCheckboxes({
             idPrefix: "signatories",
             name: "signatories",
             fieldset: {
               legend: {
-                text: "Which " + officerType + "s will be signing the application?",
+                text: ("Which other " + officerType + "s will sign the application?" if isApplicantADirector else "Which " + officerType + "s will sign the application?"),
                 isPageHeading: true,
                 classes: "govuk-fieldset__legend--l"
               }
             },
             hint: {
-              text: "More than half of the " + officerType + "s must sign. You should also select " + officerType + "s who will have someone signing for them."
+              text: "More than half of the " + officerType + "s must sign, so you must select " + minSignatories + " or more of these " + officerType + "s."
             },
             errorMessage: {
               text: errors.signatories
@@ -41,6 +49,15 @@
             items: signatories | asSelectSignatoriesList(data.signatories)
           })
         }}
+
+        {% if officerType == 'director' %}
+          {% set infoLink = '<a href="https://www.gov.uk/file-changes-to-a-company-with-companies-house" class="govuk-link piwik-event" data-event-id="file-change-to-company-link" rel="noreferrer noopener" target="_blank">inform us about changes to directors (opens in new tab)</a>' %}
+        {% else %}
+          {% set infoLink = '<a href="https://ewf.companieshouse.gov.uk" class="govuk-link piwik-event" data-event-id="web-filing-link" rel="noreferrer noopener" target="_blank">inform us about changes to members (opens in new tab)</a>' %}
+        {% endif %}
+
+        <p class="govuk-body">{{ (officerType | capitalize) + 's' }} who are people must sign the application themselves. Nobody can sign on their behalf.</p>
+        <p class="govuk-body">If this list of {{ officerType + 's' }} is incorrect or out of date, you need to {{ infoLink | safe }} before continuing with this application.</p>
 
         {{
           govukButton({
@@ -53,4 +70,7 @@
       </form>
     </div>
   </div>
+
+  {% include 'components/matomo-checkbox-submit-tracking.njk' %}
+
 {% endblock %}

@@ -1,48 +1,60 @@
-import "reflect-metadata"
+import "reflect-metadata";
 
-import { provide } from "inversify-binding-decorators"
+import { provide } from "inversify-binding-decorators";
 
-import DissolutionDirectorPatchRequest from "app/models/dto/dissolutionDirectorPatchRequest"
-import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector"
-import ChangeDetailsFormModel from "app/models/form/changeDetails.model"
-import SignatorySigning from "app/models/form/signatorySigning.enum"
+import DissolutionDirectorPatchRequest from "app/models/dto/dissolutionDirectorPatchRequest";
+import DissolutionGetDirector, { isCorporateOfficer } from "app/models/dto/dissolutionGetDirector";
+import ChangeDetailsFormModel from "app/models/form/changeDetails.model";
+import { DirectorToSign } from "app/models/session/directorToSign.model";
 
 @provide(DissolutionDirectorMapper)
 export default class DissolutionDirectorMapper {
-
-    public mapToChangeDetailsForm (signatory: DissolutionGetDirector): ChangeDetailsFormModel {
-        return this.isSigningOnBehalf(signatory)
-            ? this.mapToOnBehalfForm(signatory) : this.mapToWillSignForm(signatory)
+    public mapToChangeDetailsForm(signatory: DissolutionGetDirector): ChangeDetailsFormModel {
+        return isCorporateOfficer(signatory)
+            ? this.mapToCorporateOfficerForm(signatory)
+            : this.mapToStandardOfficerForm(signatory);
     }
 
-    private isSigningOnBehalf (signatory: DissolutionGetDirector): boolean {
-        return !!signatory.on_behalf_name
-    }
-
-    private mapToOnBehalfForm (signatory: DissolutionGetDirector): ChangeDetailsFormModel {
+    private mapToCorporateOfficerForm(signatory: DissolutionGetDirector): ChangeDetailsFormModel {
         return {
-            isSigning: SignatorySigning.ON_BEHALF,
             onBehalfEmail: signatory.email,
-            onBehalfName: signatory.on_behalf_name
-        }
+            onBehalfName: signatory.on_behalf_name,
+        };
     }
 
-    private mapToWillSignForm (signatory: DissolutionGetDirector): ChangeDetailsFormModel {
+    private mapToStandardOfficerForm(signatory: DissolutionGetDirector): ChangeDetailsFormModel {
         return {
-            isSigning: SignatorySigning.WILL_SIGN,
-            directorEmail: signatory.email
-        }
+            directorEmail: signatory.email,
+        };
     }
 
-    public mapToDissolutionDirectorPatchRequest (form: ChangeDetailsFormModel): DissolutionDirectorPatchRequest {
-        const request: DissolutionDirectorPatchRequest = {
-            email: form.isSigning === SignatorySigning.WILL_SIGN ? form.directorEmail! : form.onBehalfEmail!
+    public mapToDissolutionDirectorPatchRequest(form: ChangeDetailsFormModel): DissolutionDirectorPatchRequest {
+        if (form.onBehalfName) {
+            return {
+                email: form.onBehalfEmail ?? "",
+                on_behalf_name: form.onBehalfName,
+            };
         }
 
-        if (form.isSigning === SignatorySigning.ON_BEHALF) {
-            request.on_behalf_name = form.onBehalfName
+        return {
+            email: form.directorEmail ?? "",
+        };
+    }
+
+    public mapToDissolutionDirector(signatory: DirectorToSign): DissolutionGetDirector {
+        if (signatory.onBehalfName) {
+            return {
+                officer_id: signatory.id ?? "",
+                name: signatory.name,
+                email: signatory.email ?? "",
+                on_behalf_name: signatory.onBehalfName,
+            };
         }
 
-        return request
+        return {
+            officer_id: signatory.id ?? "",
+            name: signatory.name ?? "",
+            email: signatory.email ?? "",
+        };
     }
 }

@@ -1,3 +1,5 @@
 export default interface EndorseCertificateFormModel {
-  confirmation?: string
+    confirmation?: string;
+    declaration?: string;
+    _csrf?: string;
 }

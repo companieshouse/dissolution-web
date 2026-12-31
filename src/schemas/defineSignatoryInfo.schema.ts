@@ -1,26 +1,40 @@
-import * as Joi from "@hapi/joi"
-import { generateSchemaForSignatoryDetails } from "./signatoryDetails.schema"
+import * as Joi from "joi";
+import {
+    generateSchemaForCorporateSignatoryDetails,
+    generateSchemaForIndividualSignatoryDetails,
+} from "./signatoryDetails.schema";
+import { DirectorToSign } from "app/models/session/directorToSign.model";
+import { isCorporateOfficer } from "app/models/dto/officerRole.enum";
 
-import OfficerType from "app/models/dto/officerType.enum"
-import { DirectorToSign } from "app/models/session/directorToSign.model"
-
-export default function defineSignatoryInfoSchema (signatories: DirectorToSign[], officerType: OfficerType): Joi.ObjectSchema {
-    return Joi.object(generateSchemaForSignatories(signatories, officerType))
+export default function defineSignatoryInfoSchema(signatories: DirectorToSign[]): Joi.ObjectSchema {
+    return Joi.object(generateSchemaForSignatories(signatories));
 }
 
-function generateSchemaForSignatories (signatories: DirectorToSign[], officerType: OfficerType): Joi.SchemaMap {
-    return signatories.reduce((schema: Joi.SchemaMap, signatory: DirectorToSign) => ({
+function generateSchemaForSignatories(signatories: DirectorToSign[]): Joi.SchemaMap {
+    return signatories.reduce(
+        (schema: Joi.SchemaMap, signatory: DirectorToSign) => ({
+            ...schema,
+            ...generateSchemaForSignatory(signatory),
+        }),
+        {}
+    );
+}
+
+function generateSchemaForSignatory(signatory: DirectorToSign): Joi.SchemaMap {
+    const signatoryName: string = signatory.name;
+    const formSuffix: string = `_${formatSignatoryId(signatory)}`;
+    const schema = isCorporateOfficer(signatory.officerRole)
+        ? generateSchemaForCorporateSignatoryDetails(signatoryName, formSuffix)
+        : generateSchemaForIndividualSignatoryDetails(signatoryName, formSuffix);
+
+    return {
         ...schema,
-        ...generateSchemaForSignatory(signatory, officerType)
-    }), {})
+        _csrf: Joi.string().optional().messages({
+            "any.required": "There was a problem submitting your form",
+        }),
+    };
 }
 
-function generateSchemaForSignatory (signatory: DirectorToSign, officerType: OfficerType): Joi.SchemaMap {
-    const formSuffix: string = `_${formatSignatoryId(signatory)}`
-
-    return generateSchemaForSignatoryDetails(officerType, formSuffix)
-}
-
-function formatSignatoryId (signatory: DirectorToSign): string {
-    return signatory.id.toLowerCase()
+function formatSignatoryId(signatory: DirectorToSign): string {
+    return signatory.id.toLowerCase();
 }

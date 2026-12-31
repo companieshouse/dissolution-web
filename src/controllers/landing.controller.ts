@@ -1,18 +1,21 @@
-import { controller, httpGet, httpPost } from "inversify-express-utils"
+import { controller, httpGet } from "inversify-express-utils";
 
-import BaseController from "app/controllers/base.controller"
-import { ROOT_URI, WHO_TO_TELL_URI } from "app/paths"
+import BaseController from "app/controllers/base.controller";
+import { ROOT_URI, WHO_TO_TELL_URI } from "app/paths";
+import TYPES from "app/types";
+import { inject } from "inversify";
 
 @controller(ROOT_URI)
 export class LandingController extends BaseController {
-
-    @httpGet('')
-    public async get (): Promise<string> {
-        return super.render("landing")
+    public constructor(@inject(TYPES.LLDS01_AND_DS01_FEE) private readonly fee: string) {
+        super();
     }
 
-    @httpPost('')
-    public post (): void {
-        this.httpContext.response.redirect(WHO_TO_TELL_URI)
+    @httpGet("")
+    public async get(): Promise<string> {
+        return super.render("landing", {
+            redirectUrl: `${WHO_TO_TELL_URI}`,
+            LLDS01_AND_DS01_FEE: this.fee,
+        });
     }
 }

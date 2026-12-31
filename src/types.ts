@@ -10,12 +10,21 @@ const TYPES = {
     DISSOLUTIONS_API_URL: "DISSOLUTIONS_API_URL",
     NODE_ENV: "NODE_ENV",
     PAYMENTS_API_URL: "PAYMENTS_API_URL",
-    PAY_BY_ACCOUNT_FEATURE_ENABLED: "PAY_BY_ACCOUNT_FEATURE_ENABLED",
+    TRANSACTIONS_API_URL: "TRANSACTIONS_API_URL",
+    FEATURE_FLAG_TRANSACTIONS_ENABLED: "FEATURE_FLAG_TRANSACTIONS_ENABLED",
     PIWIK_CONFIG: "PIWIK_CONFIG",
     PORT: "PORT",
     SaveUserEmailToLocals: "SaveUserEmailToLocals",
     SessionMiddleware: "SessionMiddleware",
-    S3: "S3"
-}
+    S3: "S3",
+    LLDS01_AND_DS01_FEE: "LLDS01_AND_DS01_FEE",
+    UuidGenerator: "UuidGenerator",
+    JourneyIdAuthMiddleware: "JourneyIdAuthMiddleware",
+    JourneyPathService: "JourneyPathService",
+    AuthConfig: "AuthConfig",
+    CompanyNumberAuthMiddleware: "CompanyNumberAuthMiddleware",
+    TransactionMiddleware: "TransactionMiddleware",
+    BootstrapJourneyAuthMiddleware: "BootstrapJourneyAuthMiddleware",
+};
 
-export default TYPES
+export default TYPES;

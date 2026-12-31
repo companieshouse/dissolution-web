@@ -1,243 +1,702 @@
-import "reflect-metadata"
+import "reflect-metadata";
 
-import { assert } from "chai"
-import { Application } from "express"
-import { StatusCodes } from "http-status-codes"
-import request from "supertest"
-import { anything, deepEqual, instance, mock, verify, when } from "ts-mockito"
-import { generateOnBehalfChangeDetailsFormModel, generateWillSignChangeDetailsFormModel } from "../fixtures/companyOfficers.fixtures"
-import { generateGetDirector } from "../fixtures/dissolutionApi.fixtures"
-import { generateValidationError } from "../fixtures/error.fixtures"
-import { generateDissolutionSession, TOKEN } from "../fixtures/session.fixtures"
-import { createApp } from "./helpers/application.factory"
-import HtmlAssertHelper from "./helpers/htmlAssert.helper"
+import { assert } from "chai";
+import { Application } from "express";
+import { StatusCodes } from "http-status-codes";
+import request from "supertest";
+import { anything, capture, deepEqual, instance, mock, verify, when } from "ts-mockito";
+import { TOKEN } from "../fixtures/session.fixtures";
+import { createApp } from "./helpers/application.factory";
+import HtmlAssertHelper from "./helpers/htmlAssert.helper";
 
-import "app/controllers/changeDetails.controller"
-import DissolutionDirectorMapper from "app/mappers/dissolution/dissolutionDirector.mapper"
-import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector"
-import OfficerType from "app/models/dto/officerType.enum"
-import ChangeDetailsFormModel from "app/models/form/changeDetails.model"
-import SignatorySigning from "app/models/form/signatorySigning.enum"
-import DissolutionSession from "app/models/session/dissolutionSession.model"
-import ValidationErrors from "app/models/view/validationErrors.model"
-import { CHANGE_DETAILS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths"
-import DissolutionDirectorService from "app/services/dissolution/dissolutionDirector.service"
-import SessionService from "app/services/session/session.service"
-import FormValidator from "app/utils/formValidator.util"
+import "app/controllers/changeDetails.controller";
+import DissolutionGetDirector from "app/models/dto/dissolutionGetDirector";
+import OfficerType from "app/models/dto/officerType.enum";
+import ChangeDetailsFormModel from "app/models/form/changeDetails.model";
+import { CHANGE_DETAILS_URI, CHECK_YOUR_ANSWERS_URI, WAIT_FOR_OTHERS_TO_SIGN_URI } from "app/paths";
+import DissolutionDirectorService from "app/services/dissolution/dissolutionDirector.service";
+import SessionService from "app/services/session/session.service";
+import mockCsrfMiddleware from "test/__mocks__/csrfProtectionMiddleware.mock";
+import { aChangeDetailsFormModel } from "test/fixtures/changeDetailsFormModel.builder";
+import { aDissolutionGetDirector } from "test/fixtures/dissolutionGetDirector.builder";
+import { aDirectorToSign } from "test/fixtures/directorToSign.builder";
+import { aDissolutionSession } from "test/fixtures/dissolutionSession.builder";
+import JourneyPathService from "app/services/session/journeyPath.service";
+import { buildTestUrl } from "test/controllers/helpers/paths.helper";
+
+mockCsrfMiddleware.restore();
 
 describe("ChangeDetailsController", () => {
+    let session: SessionService;
+    let directorService: DissolutionDirectorService;
 
-    let session: SessionService
-    let directorService: DissolutionDirectorService
-    let directorMapper: DissolutionDirectorMapper
-    let validator: FormValidator
-
-    let dissolutionSession: DissolutionSession
-    let signatoryToEdit: DissolutionGetDirector
-
-    const SIGNATORY_ID = "abc123"
+    const SIGNATORY_ID = "aBc123";
 
     beforeEach(() => {
-        session = mock(SessionService)
-        directorService = mock(DissolutionDirectorService)
-        directorMapper = mock(DissolutionDirectorMapper)
-        validator = mock(FormValidator)
+        session = mock(SessionService);
+        directorService = mock(DissolutionDirectorService);
 
-        dissolutionSession = generateDissolutionSession()
-        signatoryToEdit = generateGetDirector()
+        when(session.getAccessToken(anything())).thenReturn(TOKEN);
+    });
 
-        when(session.getAccessToken(anything())).thenReturn(TOKEN)
-    })
-
-    function initApp (): Application {
+    function initApp(): Application {
         return createApp(container => {
-            container.rebind(SessionService).toConstantValue(instance(session))
-            container.rebind(DissolutionDirectorService).toConstantValue(instance(directorService))
-            container.rebind(DissolutionDirectorMapper).toConstantValue(instance(directorMapper))
-            container.rebind(FormValidator).toConstantValue(instance(validator))
-        })
+            container.rebind(SessionService).toConstantValue(instance(session));
+            container.rebind(DissolutionDirectorService).toConstantValue(instance(directorService));
+            container.rebind(JourneyPathService).toConstantValue({
+                journeyPath: (_req: any, pathTemplate: string) => pathTemplate,
+            } as any);
+        });
     }
 
     describe("GET", () => {
         it("should reject with a 404 if no signatory is in session to update", async () => {
-            dissolutionSession.signatoryIdToEdit = undefined
+            const dissolutionSession = aDissolutionSession().withSignatoryIdToEdit().build();
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
 
-            const app: Application = initApp()
+            const app: Application = initApp();
 
-            await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.NOT_FOUND)
-        })
+            const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.NOT_FOUND);
 
-        it("should render the change details page for the signatory", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
+            assert.equal(res.status, StatusCodes.NOT_FOUND);
+        });
 
-            dissolutionSession.signatoryIdToEdit = SIGNATORY_ID
-            signatoryToEdit.name = "Jimmy McGuiness"
+        it("should retrieve a natural signatory from session if isFromCheckAnswers is true", async () => {
+            const isFromCheckAnswers = true;
+            const officerType = OfficerType.DIRECTOR;
+            const expectedPageHeading = "Change a director's email address";
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
-            when(directorMapper.mapToChangeDetailsForm(signatoryToEdit)).thenReturn(form)
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withOfficerType(officerType)
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
 
-            const app: Application = initApp()
+            const directorToSign = aDirectorToSign()
+                .withId(SIGNATORY_ID)
+                .withEmail("director@mail.com")
+                .withName("Mr Standard Director Signatory")
+                .build();
+            dissolutionSession.directorsToSign = [directorToSign];
 
-            const res = await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.OK)
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+            const app: Application = initApp();
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
+            const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.OK);
 
-            assert.isTrue(htmlAssertHelper.selectorExists(`#signatory`))
-            assert.isTrue(htmlAssertHelper.hasText(`#signatory legend`, "Jimmy McGuiness"))
-            assert.isTrue(htmlAssertHelper.selectorExists(`#is-signing`))
-            assert.isTrue(htmlAssertHelper.selectorExists(`#is-signing-2`))
-            assert.isTrue(htmlAssertHelper.selectorExists(`#director-email`))
-            assert.isTrue(htmlAssertHelper.selectorExists(`#on-behalf-name`))
-            assert.isTrue(htmlAssertHelper.selectorExists(`#on-behalf-email`))
-        })
+            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-        it("should render the change details page with appropriate heading for DS01", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
+            assert.isTrue(htmlAssertHelper.containsText("title", expectedPageHeading));
+            assert.equal(htmlAssertHelper.getText("h1"), expectedPageHeading);
+            assert.equal(htmlAssertHelper.getText(`label[for="director-email"]`), "Mr Standard Director Signatory");
+            assert.equal(htmlAssertHelper.getValue(`#director-email`), "director@mail.com");
+            assert.isUndefined(htmlAssertHelper.getValue(`#on-behalf-name`));
+            assert.isUndefined(htmlAssertHelper.getValue(`#on-behalf-email`));
+        });
 
-            dissolutionSession.signatoryIdToEdit = SIGNATORY_ID
-            dissolutionSession.officerType = OfficerType.DIRECTOR
+        it("should retrieve a corporate signatory from session if isFromCheckAnswers is true", async () => {
+            const isFromCheckAnswers = true;
+            const officerType = OfficerType.DIRECTOR;
+            const expectedPageHeading = "Change a director's details";
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
-            when(directorMapper.mapToChangeDetailsForm(signatoryToEdit)).thenReturn(form)
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withOfficerType(officerType)
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
 
-            const app: Application = initApp()
+            const directorToSign = aDirectorToSign()
+                .withId(SIGNATORY_ID)
+                .withEmail("director@mail.com")
+                .withOnBehalfName("Mr Corporate Director Signatory")
+                .build();
+            dissolutionSession.directorsToSign = [directorToSign];
 
-            const res = await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.OK)
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+            const app: Application = initApp();
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
+            const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.OK);
 
-            assert.isTrue(htmlAssertHelper.hasText("h1", `Change director's details`))
-        })
+            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-        it("should render the change details page with appropriate heading for LLDS01", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
+            assert.isTrue(htmlAssertHelper.containsText("title", expectedPageHeading));
+            assert.equal(htmlAssertHelper.getText("h1"), expectedPageHeading);
+            assert.equal(htmlAssertHelper.getValue(`#on-behalf-name`), "Mr Corporate Director Signatory");
+            assert.equal(htmlAssertHelper.getValue(`#on-behalf-email`), "director@mail.com");
+            assert.isUndefined(htmlAssertHelper.getValue(`#director-email`));
+        });
 
-            dissolutionSession.signatoryIdToEdit = SIGNATORY_ID
-            dissolutionSession.officerType = OfficerType.MEMBER
+        it("should throw a 404 if isFromCheckAnswers is true and there are no signatories in session and isFromCheckAnswers is true", async () => {
+            const isFromCheckAnswers = true;
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit()
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
-            when(directorMapper.mapToChangeDetailsForm(signatoryToEdit)).thenReturn(form)
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
 
-            const app: Application = initApp()
+            const app: Application = initApp();
 
-            const res = await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.OK)
+            const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.NOT_FOUND);
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
+            assert.equal(res.status, StatusCodes.NOT_FOUND);
+        });
 
-            assert.isTrue(htmlAssertHelper.hasText("h1", `Change member's details`))
-        })
+        const expectedContentCasesStandardDirector = [
+            {
+                description: "DS01 journey",
+                officerType: OfficerType.DIRECTOR,
+                expectedPageHeading: "Change a director's email address",
+            },
+            {
+                description: "LLDS01 journey",
+                officerType: OfficerType.MEMBER,
+                expectedPageHeading: "Change a member's email address",
+            },
+        ];
 
-        it("should prepopulate the change details page for a signatory signing themselves", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
+        expectedContentCasesStandardDirector.forEach(testCase => {
+            it(`should render the change details page with correct content for a standard director ${testCase.description}`, async () => {
+                const { officerType, expectedPageHeading } = testCase;
 
-            form.isSigning = SignatorySigning.WILL_SIGN
-            form.directorEmail = "director@mail.com"
-            form.onBehalfName = ""
-            form.onBehalfEmail = ""
+                const dissolutionSession = aDissolutionSession()
+                    .withSignatoryIdToEdit(SIGNATORY_ID)
+                    .withOfficerType(officerType)
+                    .build();
+                const signatoryToEdit: DissolutionGetDirector = aDissolutionGetDirector()
+                    .withName("Mr Standard Director Signatory")
+                    .withEmail("director@mail.com")
+                    .build();
 
-            dissolutionSession.signatoryIdToEdit = SIGNATORY_ID
+                when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit);
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
-            when(directorMapper.mapToChangeDetailsForm(signatoryToEdit)).thenReturn(form)
+                const app: Application = initApp();
 
-            const app: Application = initApp()
+                const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.OK);
 
-            const res = await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.OK)
+                const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
+                assert.isTrue(htmlAssertHelper.containsText("title", expectedPageHeading));
+                assert.equal(htmlAssertHelper.getText("h1"), expectedPageHeading);
+                assert.equal(htmlAssertHelper.getText(`label[for="director-email"]`), "Mr Standard Director Signatory");
+                assert.equal(htmlAssertHelper.getValue(`#director-email`), "director@mail.com");
+                assert.isUndefined(htmlAssertHelper.getValue(`#on-behalf-name`));
+                assert.isUndefined(htmlAssertHelper.getValue(`#on-behalf-email`));
+            });
+        });
 
-            assert.isTrue(htmlAssertHelper.hasAttribute(`#is-signing`, "checked"))
-            assert.isFalse(htmlAssertHelper.hasAttribute(`#is-signing-2`, "checked"))
-            assert.equal(htmlAssertHelper.getValue(`#director-email`), "director@mail.com")
-            assert.isNull(htmlAssertHelper.getValue(`#on-behalf-name`))
-            assert.isNull(htmlAssertHelper.getValue(`#on-behalf-email`))
-        })
+        const expectedContentCasesCorporateDirector = [
+            {
+                description: "DS01 journey",
+                officerType: OfficerType.DIRECTOR,
+                expectedPageHeading: "Change a director's details",
+            },
+            {
+                description: "LLDS01 journey",
+                officerType: OfficerType.MEMBER,
+                expectedPageHeading: "Change a member's details",
+            },
+        ];
 
-        it("should prepopulate the change details page for a signatory where someone is signing on behalf of them", async () => {
-            const form: ChangeDetailsFormModel = generateOnBehalfChangeDetailsFormModel()
+        expectedContentCasesCorporateDirector.forEach(testCase => {
+            it(`should render the change details page with correct content for a corporate director ${testCase.description}`, async () => {
+                const { officerType, expectedPageHeading } = testCase;
 
-            form.isSigning = SignatorySigning.ON_BEHALF
-            form.directorEmail = ""
-            form.onBehalfName = "Mr Accountant"
-            form.onBehalfEmail = "accountant@mail.com"
+                const dissolutionSession = aDissolutionSession()
+                    .withSignatoryIdToEdit(SIGNATORY_ID)
+                    .withOfficerType(officerType)
+                    .build();
+                // when onBehalfName is specified it's a corporate director
+                const signatoryToEdit: DissolutionGetDirector = aDissolutionGetDirector()
+                    .withName("Corporate Director Signatory")
+                    .withOnBehalfName("Mr Accountant")
+                    .withEmail("accountant@mail.com")
+                    .build();
 
-            dissolutionSession.signatoryIdToEdit = SIGNATORY_ID
+                when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit);
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
-            when(directorMapper.mapToChangeDetailsForm(signatoryToEdit)).thenReturn(form)
+                const app: Application = initApp();
 
-            const app: Application = initApp()
+                const res = await request(app).get(buildTestUrl(CHANGE_DETAILS_URI)).expect(StatusCodes.OK);
 
-            const res = await request(app)
-                .get(CHANGE_DETAILS_URI)
-                .expect(StatusCodes.OK)
+                const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
-
-            assert.isFalse(htmlAssertHelper.hasAttribute(`#is-signing`, "checked"))
-            assert.isTrue(htmlAssertHelper.hasAttribute(`#is-signing-2`, "checked"))
-            assert.isNull(htmlAssertHelper.getValue(`#director-email`))
-            assert.equal(htmlAssertHelper.getValue(`#on-behalf-name`), "Mr Accountant")
-            assert.equal(htmlAssertHelper.getValue(`#on-behalf-email`), "accountant@mail.com")
-        })
-    })
+                assert.isTrue(htmlAssertHelper.containsText("title", expectedPageHeading));
+                assert.equal(htmlAssertHelper.getText("h1"), expectedPageHeading);
+                assert.isTrue(htmlAssertHelper.containsText("legend.govuk-label--m", "Corporate Director Signatory"));
+                assert.equal(htmlAssertHelper.getValue(`#on-behalf-name`), "Mr Accountant");
+                assert.equal(htmlAssertHelper.getValue(`#on-behalf-email`), "accountant@mail.com");
+                assert.isUndefined(htmlAssertHelper.getValue(`#director-email`));
+            });
+        });
+    });
 
     describe("POST", () => {
-        it("should re-render the view with an error if validation fails", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
-            const error: ValidationErrors = generateValidationError(`isSigning`, "some is signing error")
+        const TRANSACTION_ID = "123456-123456-123456";
+        const testSuites = [{}, { transactionId: TRANSACTION_ID }];
 
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(validator.validate(deepEqual(form), anything())).thenReturn(error)
-            when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit)
+        testSuites.forEach(({ transactionId }) => {
+            const TEST_SUITE_NAME = `updating a dissolution ${transactionId ? "with a transaction" : ""}`;
+            const URI = transactionId
+                ? buildTestUrl(CHANGE_DETAILS_URI, { transactionId })
+                : buildTestUrl(CHANGE_DETAILS_URI);
 
-            const app = initApp()
+            describe(TEST_SUITE_NAME, () => {
+                it("should reject with a 404 if no signatory is in session to update", async () => {
+                    const dissolutionSession = aDissolutionSession().withSignatoryIdToEdit().build();
+                    const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                        .withDirectorEmail("updated.email@mail.com")
+                        .build();
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                    const app: Application = initApp();
+                    const res = await request(app).post(URI).send(updatedDetails).expect(StatusCodes.NOT_FOUND);
+
+                    assert.equal(res.status, StatusCodes.NOT_FOUND);
+                    verify(directorService.updateSignatory(anything(), anything(), anything())).never();
+                });
+
+                const formNormalizationCases = [
+                    {
+                        description: "standard director email",
+                        signatoryToEdit: aDissolutionGetDirector()
+                            .withName("Mr Standard Director")
+                            .withOnBehalfName(null)
+                            .build(),
+                        formDetails: aChangeDetailsFormModel().withDirectorEmail("  Updated.Email@MAIL.COM  ").build(),
+                        expectedField: "directorEmail",
+                        expectedValue: "updated.email@mail.com",
+                    },
+                    {
+                        description: "on-behalf email for corporate director",
+                        signatoryToEdit: aDissolutionGetDirector().withOnBehalfName("Mr Accountant").build(),
+                        formDetails: aChangeDetailsFormModel()
+                            .withDirectorEmail()
+                            .withOnBehalfName("Mr Accountant")
+                            .withOnBehalfEmail("  Accountant@MAIL.COM  ")
+                            .build(),
+                        expectedField: "onBehalfEmail",
+                        expectedValue: "accountant@mail.com",
+                    },
+                ];
+
+                formNormalizationCases.forEach(
+                    ({ description, signatoryToEdit, formDetails, expectedField, expectedValue }) => {
+                        it(`should normalize ${description} before updating signatory`, async () => {
+                            const dissolutionSession = aDissolutionSession()
+                                .withSignatoryIdToEdit(SIGNATORY_ID)
+                                .withSignatoryToEdit(signatoryToEdit)
+                                .build();
+
+                            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+                            const res = await request(initApp())
+                                .post(URI)
+                                .send(formDetails)
+                                .expect(StatusCodes.MOVED_TEMPORARILY);
+
+                            assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
+
+                            const [, , actualForm] = capture(directorService.updateSignatory).last();
+                            assert.equal((actualForm as any)[expectedField], expectedValue);
+                        });
+                    }
+                );
+
+                it("should re-render the view with an error if validation fails for a standard director", async () => {
+                    const signatoryToEdit = aDissolutionGetDirector()
+                        .withName("Mr Standard Director")
+                        .withOnBehalfName(null)
+                        .build();
+
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(signatoryToEdit)
+                        .build();
+
+                    const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                        .withDirectorEmail("an invalid email")
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                    when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit);
+
+                    const app = initApp();
+
+                    const res = await request(app).post(URI).send(updatedDetails).expect(StatusCodes.BAD_REQUEST);
+
+                    const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
+
+                    assert.isTrue(
+                        htmlAssertHelper.containsText(
+                            `.govuk-error-summary`,
+                            "Enter an email address in the correct format, like name@example.com"
+                        )
+                    );
+                    const altErrorText = htmlAssertHelper.getAttributeValue(
+                        ".govuk-error-summary__list li a",
+                        "data-alt-text"
+                    );
+                    assert.equal(altErrorText, "invalid-email");
+                });
+
+                it("should re-render the view with an error if validation fails for a corporate director", async () => {
+                    const signatoryToEdit = aDissolutionGetDirector().withOnBehalfName("Mr Accountant").build();
+
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(signatoryToEdit)
+                        .build();
+
+                    const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                        .withOnBehalfEmail("an invalid email")
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                    when(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).thenResolve(signatoryToEdit);
+
+                    const app = initApp();
+
+                    const res = await request(app).post(URI).send(updatedDetails).expect(StatusCodes.BAD_REQUEST);
+
+                    const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
+
+                    assert.isTrue(
+                        htmlAssertHelper.containsText(
+                            `.govuk-error-summary`,
+                            "Enter an email address in the correct format, like name@example.com"
+                        )
+                    );
+                });
+
+                it("should update the signatory and redirect to the wait for others to sign screen if validation passes for a standard director", async () => {
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(
+                            aDissolutionGetDirector().withName("Mr Standard Director").withOnBehalfName(null).build()
+                        )
+                        .build();
+
+                    const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                        .withDirectorEmail("updated.email@mail.com")
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+                    const res = await request(initApp())
+                        .post(URI)
+                        .send(updatedDetails)
+                        .expect(StatusCodes.MOVED_TEMPORARILY)
+                        .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+
+                    verify(
+                        directorService.updateSignatory(
+                            anything(),
+                            dissolutionSession,
+                            deepEqual({ ...updatedDetails, onBehalfEmail: undefined })
+                        )
+                    ).once();
+                    assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
+                    assert.equal(res.header.location, WAIT_FOR_OTHERS_TO_SIGN_URI);
+                });
+
+                it("should update the signatory and redirect to the wait for others to sign screen if validation passes for a corporate director", async () => {
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(aDissolutionGetDirector().withOnBehalfName("Mr Accountant").build())
+                        .build();
+
+                    const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                        .withDirectorEmail()
+                        .withOnBehalfName("Mr Accountant Updated")
+                        .withOnBehalfEmail("updated.accountant@mail.com")
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+                    const res = await request(initApp())
+                        .post(URI)
+                        .send(updatedDetails)
+                        .expect(StatusCodes.MOVED_TEMPORARILY)
+                        .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI);
+
+                    verify(
+                        directorService.updateSignatory(
+                            anything(),
+                            dissolutionSession,
+                            deepEqual({ ...updatedDetails, directorEmail: undefined })
+                        )
+                    ).once();
+                    assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
+                    assert.equal(res.header.location, WAIT_FOR_OTHERS_TO_SIGN_URI);
+                });
+
+                it("should clean up the session after updating the signatory", async () => {
+                    const signatoryToEdit = aDissolutionGetDirector()
+                        .withOfficerId(SIGNATORY_ID)
+                        .withOnBehalfName(null)
+                        .build();
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(signatoryToEdit)
+                        .withIsFromCheckAnswers(false)
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+                    await request(initApp())
+                        .post(URI)
+                        .send(aChangeDetailsFormModel().withDirectorEmail("updated.email@mail.com").build())
+                        .expect(StatusCodes.MOVED_TEMPORARILY);
+
+                    verify(session.setDissolutionSession(anything(), dissolutionSession)).once();
+                    assert.isUndefined(dissolutionSession.signatoryToEdit);
+                    assert.isUndefined(dissolutionSession.isFromCheckAnswers);
+                });
+
+                it("should return an error and not clean up the session if updating the signatory fails", async () => {
+                    const signatoryToEdit = aDissolutionGetDirector()
+                        .withOfficerId(SIGNATORY_ID)
+                        .withOnBehalfName(null)
+                        .build();
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(signatoryToEdit)
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+                    when(directorService.updateSignatory(anything(), dissolutionSession, anything())).thenReject(
+                        new Error("Failed to update signatory")
+                    );
+
+                    await request(initApp())
+                        .post(URI)
+                        .send(aChangeDetailsFormModel().withDirectorEmail("updated.email@mail.com").build())
+                        .expect(StatusCodes.INTERNAL_SERVER_ERROR);
+
+                    verify(directorService.updateSignatory(anything(), dissolutionSession, anything())).once();
+                    verify(session.setDissolutionSession(anything(), anything())).never();
+                    assert.isDefined(dissolutionSession.signatoryToEdit);
+                });
+
+                it("should not call the service if validation fails", async () => {
+                    const signatoryToEdit = aDissolutionGetDirector()
+                        .withOfficerId(SIGNATORY_ID)
+                        .withOnBehalfName(null)
+                        .build();
+                    const dissolutionSession = aDissolutionSession()
+                        .withSignatoryIdToEdit(SIGNATORY_ID)
+                        .withSignatoryToEdit(signatoryToEdit)
+                        .build();
+
+                    when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+                    const res = await request(initApp())
+                        .post(URI)
+                        .send(aChangeDetailsFormModel().withDirectorEmail("an invalid email").build())
+                        .expect(StatusCodes.BAD_REQUEST);
+
+                    const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
+
+                    assert.isTrue(
+                        htmlAssertHelper.containsText(
+                            ".govuk-error-summary",
+                            "Enter an email address in the correct format, like name@example.com"
+                        )
+                    );
+
+                    verify(directorService.updateSignatory(anything(), anything(), anything())).never();
+                });
+            });
+        });
+
+        it("should update signatory info in session and redirect to the check your answers screen if validation passes for a natural director", async () => {
+            const updatedEmail = "updated@mail.com";
+
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withDirectorToSign(
+                    aDirectorToSign().withId(SIGNATORY_ID).withEmail("director@mail.com").withName("Mr Accountant")
+                )
+                .withDefineSignatoryInfoForm({
+                    [`directorEmail_${SIGNATORY_ID.toLowerCase()}`]: "old@mail.com",
+                })
+                .withIsFromCheckAnswers(true)
+                .withSignatoryToEdit(aDissolutionGetDirector().withName("Mr Accountant").build())
+                .build();
+
+            const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                .withDirectorEmail(updatedEmail)
+                .build();
+
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+            const res = await request(initApp())
+                .post(buildTestUrl(CHANGE_DETAILS_URI))
+                .send(updatedDetails)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", CHECK_YOUR_ANSWERS_URI);
+
+            const updatedDirectorsToSign = dissolutionSession.directorsToSign!;
+            assert.equal(updatedDirectorsToSign[0].email, updatedEmail);
+            assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
+            assert.equal(res.header.location, CHECK_YOUR_ANSWERS_URI);
+            const updatedDefineSignatoryInfoForm = dissolutionSession.defineSignatoryInfoForm!;
+            assert.equal(updatedDefineSignatoryInfoForm[`directorEmail_${SIGNATORY_ID.toLowerCase()}`], updatedEmail);
+            assert.isUndefined(updatedDefineSignatoryInfoForm[`onBehalfName_${SIGNATORY_ID.toLowerCase()}`]);
+            assert.isUndefined(updatedDefineSignatoryInfoForm[`onBehalfEmail_${SIGNATORY_ID.toLowerCase()}`]);
+        });
+
+        it("should update the signatory info in session and redirect to the check your answers screen if validation passes for a corporate director", async () => {
+            const isFromCheckAnswers = true;
+            const updatedName = "Mr Accountant Updated";
+            const updatedEmail = "updated.accountant@mail.com";
+
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withDirectorToSign(
+                    aDirectorToSign()
+                        .withId(SIGNATORY_ID)
+                        .withEmail("director@mail.com")
+                        .withOnBehalfName("Mr Accountant")
+                )
+                .withDefineSignatoryInfoForm({
+                    [`onBehalfName_${SIGNATORY_ID.toLowerCase()}`]: "oldName",
+                    [`onBehalfEmail_${SIGNATORY_ID.toLowerCase()}`]: "old@mail.com",
+                })
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .withSignatoryToEdit(aDissolutionGetDirector().withOnBehalfName("Mr Accountant").build())
+                .build();
+
+            const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                .withDirectorEmail()
+                .withOnBehalfName(updatedName)
+                .withOnBehalfEmail(updatedEmail)
+                .build();
+
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+            const res = await request(initApp())
+                .post(buildTestUrl(CHANGE_DETAILS_URI))
+                .send(updatedDetails)
+                .expect(StatusCodes.MOVED_TEMPORARILY)
+                .expect("Location", CHECK_YOUR_ANSWERS_URI);
+
+            const updatedDirectorsToSign = dissolutionSession.directorsToSign!;
+            assert.equal(updatedDirectorsToSign[0].onBehalfName, updatedName);
+            assert.equal(updatedDirectorsToSign[0].email, updatedEmail);
+            assert.equal(res.status, StatusCodes.MOVED_TEMPORARILY);
+            assert.equal(res.header.location, CHECK_YOUR_ANSWERS_URI);
+            const updatedDefineSignatoryInfoForm = dissolutionSession.defineSignatoryInfoForm!;
+            assert.equal(updatedDefineSignatoryInfoForm[`onBehalfName_${SIGNATORY_ID.toLowerCase()}`], updatedName);
+            assert.equal(updatedDefineSignatoryInfoForm[`onBehalfEmail_${SIGNATORY_ID.toLowerCase()}`], updatedEmail);
+            assert.isUndefined(updatedDefineSignatoryInfoForm[`directorEmail_${SIGNATORY_ID.toLowerCase()}`]);
+        });
+
+        it("should return a 404 if isFromCheckAnswers is true and no signatories in session", async () => {
+            const isFromCheckAnswers = true;
+            const updatedEmail = "updated.accountant@mail.com";
+
+            const signatoryToEdit = aDissolutionGetDirector()
+                .withName("Mr Standard Director")
+                .withEmail("email@email.com")
+                .build();
+
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withSignatoryToEdit(signatoryToEdit)
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
+
+            const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                .withDirectorEmail(updatedEmail)
+                .build();
+
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+            const res = await request(initApp())
+                .post(buildTestUrl(CHANGE_DETAILS_URI))
+                .send(updatedDetails)
+                .expect(StatusCodes.NOT_FOUND);
+
+            assert.equal(res.status, StatusCodes.NOT_FOUND);
+        });
+
+        it("should return a 404 if isFromCheckAnswers is true and signatory to edit not found in signatories array", async () => {
+            const isFromCheckAnswers = true;
+            const updatedEmail = "updated.accountant@mail.com";
+
+            const signatoryToEdit = aDissolutionGetDirector()
+                .withName("Mr Standard Director")
+                .withEmail("email@email.com")
+                .build();
+
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withSignatoryToEdit(signatoryToEdit)
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
+
+            const directorToSign = aDirectorToSign()
+                .withId("def456")
+                .withEmail("director@mail.com")
+                .withName("Mr Accountant")
+                .build();
+            dissolutionSession.directorsToSign = [directorToSign];
+
+            const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                .withDirectorEmail(updatedEmail)
+                .build();
+
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+            const res = await request(initApp())
+                .post(buildTestUrl(CHANGE_DETAILS_URI))
+                .send(updatedDetails)
+                .expect(StatusCodes.NOT_FOUND);
+
+            assert.equal(res.status, StatusCodes.NOT_FOUND);
+        });
+
+        it("should re-render the view with an error and the signatory in session if validation fails and isFromCheckAnswers is true", async () => {
+            const isFromCheckAnswers = true;
+            const signatoryToEdit = aDissolutionGetDirector()
+                .withName("Mr Standard Director")
+                .withOnBehalfName(null)
+                .build();
+
+            const dissolutionSession = aDissolutionSession()
+                .withSignatoryIdToEdit(SIGNATORY_ID)
+                .withSignatoryToEdit(signatoryToEdit)
+                .withIsFromCheckAnswers(isFromCheckAnswers)
+                .build();
+
+            const updatedDetails: ChangeDetailsFormModel = aChangeDetailsFormModel()
+                .withDirectorEmail("an invalid email")
+                .build();
+
+            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
+
+            const app = initApp();
 
             const res = await request(app)
-                .post(CHANGE_DETAILS_URI)
-                .send(form)
-                .expect(StatusCodes.BAD_REQUEST)
+                .post(buildTestUrl(CHANGE_DETAILS_URI))
+                .send(updatedDetails)
+                .expect(StatusCodes.BAD_REQUEST);
 
-            verify(validator.validate(deepEqual(form), anything())).once()
+            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text);
 
-            const htmlAssertHelper: HtmlAssertHelper = new HtmlAssertHelper(res.text)
-
-            assert.isTrue(htmlAssertHelper.selectorExists(".govuk-error-summary"))
-            assert.isTrue(htmlAssertHelper.containsText(`#is-signing-error`, "some is signing error"))
-        })
-
-        it("should update the signatory and redirect to the wait for others to sign screen if validation passes", async () => {
-            const form: ChangeDetailsFormModel = generateWillSignChangeDetailsFormModel()
-
-            when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession)
-            when(validator.validate(deepEqual(form), anything())).thenReturn(null)
-
-            const app = initApp()
-
-            await request(app)
-                .post(CHANGE_DETAILS_URI)
-                .send(form)
-                .expect(StatusCodes.MOVED_TEMPORARILY)
-                .expect("Location", WAIT_FOR_OTHERS_TO_SIGN_URI)
-
-            verify(directorService.updateSignatory(TOKEN, dissolutionSession, deepEqual(form))).once()
-        })
-    })
-})
+            verify(directorService.getSignatoryToEdit(TOKEN, dissolutionSession)).never();
+            assert.isTrue(
+                htmlAssertHelper.containsText(
+                    `.govuk-error-summary`,
+                    "Enter an email address in the correct format, like name@example.com"
+                )
+            );
+            const altErrorText = htmlAssertHelper.getAttributeValue(".govuk-error-summary__list li a", "data-alt-text");
+            assert.equal(altErrorText, "invalid-email");
+        });
+    });
+});

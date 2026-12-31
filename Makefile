@@ -15,7 +15,7 @@ package-install:
 	npm install
 
 .PHONY: build
-build:	package-install lint
+build: package-install lint
 	npm run build
 
 .PHONY: lint
@@ -26,11 +26,11 @@ lint:
 test: test-unit
 
 .PHONY: test-unit
-test-unit:
+test-unit: package-install
 	npm run test:coverage
 
-.PHONY: security-check
-security-check:
+.PHONY: dependency-check
+dependency-check:
 	npm audit
 
 .PHONY: package
@@ -49,6 +49,6 @@ endif
 	rm -rf $(tmpdir)
 
 .PHONY: sonar
-sonar:
-	npm run analyse-code
+sonar: test
+	npm run sonarqube
 

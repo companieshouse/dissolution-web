@@ -1,106 +1,163 @@
-import "reflect-metadata"
+import "reflect-metadata";
 
-import { Session } from "@companieshouse/node-session-handler"
-import { ISignInInfo } from "@companieshouse/node-session-handler/lib/session/model/SessionInterfaces"
-import ApplicationLogger from "@companieshouse/structured-logging-node/lib/ApplicationLogger"
-import { assert } from "chai"
-import { RequestHandler, Response } from "express"
-import sinon from "sinon"
-import { anything, instance, mock, when } from "ts-mockito"
+import ApplicationLogger from "@companieshouse/structured-logging-node/lib/ApplicationLogger";
+import { AuthOptions } from "@companieshouse/web-security-node";
+import { assert } from "chai";
+import { RequestHandler, Response } from "express";
+import sinon from "sinon";
+import { anything, instance, mock, verify, when } from "ts-mockito";
 
-import CompanyAuthMiddleware from "app/middleware/companyAuth.middleware"
-import AuthConfig from "app/models/authConfig"
-import DissolutionSession from "app/models/session/dissolutionSession.model"
-import JwtEncryptionService from "app/services/encryption/jwtEncryption.service"
-import SessionService from "app/services/session/session.service"
+import CompanyAuthMiddleware, { isWhitelistedUrl } from "app/middleware/companyAuth.middleware";
+import CompanyAuthService from "app/services/auth/companyAuth.service";
+import SessionService from "app/services/session/session.service";
+import {
+    ACCESSIBILITY_STATEMENT_URI,
+    BOOTSTRAP_JOURNEY_URI,
+    CHECK_YOUR_ANSWERS_URI,
+    DEFINE_SIGNATORY_INFO_URI,
+    HEALTHCHECK_URI,
+    ROOT_URI,
+    SEARCH_COMPANY_URI,
+    SELECT_DIRECTOR_URI,
+    SELECT_SIGNATORIES_URI,
+    STOP_SCREEN_BANK_ACCOUNT_URI,
+    VIEW_COMPANY_INFORMATION_URI,
+    WHO_TO_TELL_URI,
+} from "app/paths";
 
-import { generateRequest } from "test/fixtures/http.fixtures"
-import { generateDissolutionSession, generateSession } from "test/fixtures/session.fixtures"
+const COMPANY_NUMBER = "12345678";
+const AUTH_OPTIONS: AuthOptions = {
+    chsWebUrl: "http://chs.test",
+    returnUrl: `http://dissolution.test${BOOTSTRAP_JOURNEY_URI}?companyNumber=${COMPANY_NUMBER}`,
+    companyNumber: COMPANY_NUMBER,
+};
 
-describe("AuthMiddleware", () => {
-
-    let middleware: RequestHandler
-
-    let encryptionService: JwtEncryptionService
-    let sessionService: SessionService
-    let logger: ApplicationLogger
-    let authConfig: AuthConfig
-    let session: Session
+describe("CompanyAuthMiddleware", () => {
+    let middleware: RequestHandler;
+    let companyAuthService: CompanyAuthService;
+    let sessionService: SessionService;
+    let logger: ApplicationLogger;
+    let commonAuthStub: sinon.SinonStub;
+    let authHandlerStub: sinon.SinonStub;
+    let res: Response;
+    let next: sinon.SinonStub;
 
     beforeEach(() => {
-        encryptionService = mock(JwtEncryptionService)
-        sessionService = mock(SessionService)
-        logger = mock(ApplicationLogger)
-        session = generateSession()
+        companyAuthService = mock(CompanyAuthService);
+        sessionService = mock(SessionService);
+        logger = mock(ApplicationLogger);
+        authHandlerStub = sinon.stub();
+        commonAuthStub = sinon.stub().returns(authHandlerStub);
+        res = {} as Response;
+        next = sinon.stub();
 
-        when(sessionService.getSession(anything())).thenReturn(session)
-
-        authConfig = {
-            chsUrl: "http://chs-dev",
-            accountClientId: "123456.gov.uk",
-            accountRequestKey: "pXf+qkU6P6SAoY2lKW0FtKMS4PylaNA3pY2sUQxNFDk=",
-            accountUrl: "http://account.chs-dev"
-        }
+        when(companyAuthService.isAuthorisedForCompany(anything(), anything())).thenReturn(false);
+        when(companyAuthService.configureAuthRedirect(anything(), anything())).thenReturn(AUTH_OPTIONS);
 
         middleware = CompanyAuthMiddleware(
-            authConfig, encryptionService, instance(sessionService), logger
-        )
-    })
+            instance(companyAuthService),
+            instance(sessionService),
+            commonAuthStub,
+            instance(logger)
+        );
+    });
 
-    it("should throw an error if no company number is present", () => {
-        const req = generateRequest()
-        const res = {} as Response
-        const next = sinon.stub()
+    const whitelistedUrls = [
+        ROOT_URI,
+        `${ROOT_URI}/`,
+        WHO_TO_TELL_URI,
+        `${WHO_TO_TELL_URI}/`,
+        HEALTHCHECK_URI,
+        `${HEALTHCHECK_URI}/`,
+        SEARCH_COMPANY_URI,
+        `${SEARCH_COMPANY_URI}/`,
+        STOP_SCREEN_BANK_ACCOUNT_URI,
+        `${STOP_SCREEN_BANK_ACCOUNT_URI}/`,
+        ACCESSIBILITY_STATEMENT_URI,
+        `${ACCESSIBILITY_STATEMENT_URI}/`,
+        BOOTSTRAP_JOURNEY_URI,
+        `${BOOTSTRAP_JOURNEY_URI}/`,
+    ];
 
-        middleware(req, res, next)
+    whitelistedUrls.forEach(url => {
+        it(`whitelisted urls are ignored: ${url}`, () => {
+            const req = { path: url } as any;
 
-        const nextError = next.args[0][0]
+            middleware(req, res, next);
 
-        assert.equal(nextError.message, "No Company Number in session")
+            assert.isTrue(isWhitelistedUrl(url));
+            assert.isTrue(next.calledOnce, `next should be called for whitelisted url: ${url}`);
+            verify(sessionService.getDissolutionCompanyNumber(anything())).never();
+            assert.isTrue(commonAuthStub.notCalled);
+        });
+    });
 
-    })
+    const nonWhitelistedUrls = [
+        VIEW_COMPANY_INFORMATION_URI.replace(":journeyId", "test-uuid"),
+        SELECT_DIRECTOR_URI.replace(":journeyId", "test-uuid"),
+        SELECT_SIGNATORIES_URI.replace(":journeyId", "test-uuid"),
+        DEFINE_SIGNATORY_INFO_URI.replace(":journeyId", "test-uuid"),
+        CHECK_YOUR_ANSWERS_URI.replace(":journeyId", "test-uuid"),
+        `${CHECK_YOUR_ANSWERS_URI.replace(":journeyId", "test-uuid")}/subpath`,
+        `${ROOT_URI}/not-whitelisted`,
+        `${ROOT_URI}/abc/view-company-information/extra`,
+        "/random-path",
+        `${ROOT_URI}/abc%2Fview-company-information/extra`,
+        `${BOOTSTRAP_JOURNEY_URI}/subpath`,
+    ];
 
-    it("should invoke next() function if user is authenticated for company number", () => {
-        const signInInfo: ISignInInfo = {
-            company_number: "12345678"
-        }
-        const dissolutionSession: DissolutionSession = generateDissolutionSession()
+    nonWhitelistedUrls.forEach(path => {
+        it(`non-whitelisted urls are processed: ${path}`, () => {
+            const req = { path } as any;
+            when(sessionService.getDissolutionCompanyNumber(req)).thenReturn(undefined);
 
-        const req = generateRequest()
+            middleware(req, res, next);
 
-        const res = {} as Response
-        const next = sinon.stub().withArgs()
+            verify(sessionService.getDissolutionCompanyNumber(req)).once();
+            assert.isFalse(isWhitelistedUrl(path));
+            assert.isTrue(next.calledOnce, `next should be called for non-whitelisted url: ${path}`);
+            const err = next.args[0][0];
+            assert.instanceOf(err, Error);
+            assert.equal(err.message, "No Company Number in session");
+        });
+    });
 
-        when(sessionService.getDissolutionSession(req)).thenReturn(dissolutionSession)
-        when(sessionService.getSignInInfo(req)).thenReturn(signInInfo)
+    it("when no companyNumber is present in the session then next called WITH error", () => {
+        const req = { path: "/some-path" } as any;
+        when(sessionService.getDissolutionCompanyNumber(req)).thenReturn(undefined);
 
-        middleware(req, res, next)
+        middleware(req, res, next);
 
-        assert.isTrue(next.calledOnce)
-    })
+        assert.isTrue(next.calledOnce);
+        assert.instanceOf(next.args[0][0], Error);
+        const nextError = next.args[0][0];
+        assert.equal(nextError.message, "No Company Number in session");
+        verify(companyAuthService.isAuthorisedForCompany(anything(), anything())).never();
+        assert.isTrue(commonAuthStub.notCalled);
+    });
 
-    it("should redirect if user is not authenticated for company number", async () => {
-        const signInInfo: ISignInInfo = {
-            company_number: "false_number"
-        }
-        const dissolutionSession: DissolutionSession = generateDissolutionSession()
+    it("when authenticated user is authorized for company number then next called WITHOUT error and no redirect", () => {
+        const req = { path: "/some-path" } as any;
+        when(sessionService.getDissolutionCompanyNumber(req)).thenReturn(COMPANY_NUMBER);
+        when(companyAuthService.isAuthorisedForCompany(req, COMPANY_NUMBER)).thenReturn(true);
 
-        const req = generateRequest()
+        middleware(req, res, next);
 
-        const res = {} as Response
-        const redirectStub: sinon.SinonStub = sinon.stub()
-        res.redirect = redirectStub
+        assert.isTrue(next.calledOnceWithExactly());
+        verify(companyAuthService.isAuthorisedForCompany(req, COMPANY_NUMBER)).once();
+        verify(companyAuthService.configureAuthRedirect(anything(), anything())).never();
+        assert.isTrue(commonAuthStub.notCalled);
+    });
 
-        const next = sinon.stub()
+    it("when authenticated user is NOT authorized for company number then delegated to common auth middleware with configured redirect", () => {
+        const req = { path: "/some-path" } as any;
+        when(sessionService.getDissolutionCompanyNumber(req)).thenReturn(COMPANY_NUMBER);
 
-        when(sessionService.getDissolutionSession(req)).thenReturn(dissolutionSession)
-        when(sessionService.getSignInInfo(req)).thenReturn(signInInfo)
+        middleware(req, res, next);
 
-        await middleware(req, res, next)
-        assert.isTrue(redirectStub.calledOnce)
-
-        const redirectUrl: string = redirectStub.args[0][0]
-
-        assert.include(redirectUrl, "http://account.chs-dev/oauth2/authorise?client_id=123456.gov.uk&redirect_uri=http://chs-dev/oauth2/user/callback&response_type=code&scope=https://account.companieshouse.gov.uk/user.write-full https://api.companieshouse.gov.uk/company/12345678")
-    })
-})
+        verify(companyAuthService.configureAuthRedirect(req, COMPANY_NUMBER)).once();
+        assert.isTrue(commonAuthStub.calledOnceWithExactly(AUTH_OPTIONS));
+        assert.isTrue(authHandlerStub.calledOnceWithExactly(req, res, next));
+        assert.isTrue(next.notCalled);
+    });
+});

@@ -1,9 +1,12 @@
-import { Request } from "express"
-import { generateSession } from "./session.fixtures"
+import { Request } from "express";
+import { generateSession } from "./session.fixtures";
 
-export function generateRequest (): Request {
+export function generateRequest(): Request {
     return {
         session: generateSession(),
-        headers: {}
-    } as Request
+        headers: {},
+        params: {},
+    } as Request;
 }
+
+export const aRequestWith = (params: Record<string, string>): Request => ({ params }) as any as Request;
