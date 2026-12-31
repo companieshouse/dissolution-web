@@ -37,6 +37,7 @@ let dissolutionService: DissolutionService;
 let viewApplicationStatusMapper: ViewApplicationStatusMapper;
 
 const COMPANY_NUMBER = "01777777";
+const APPLICATION_REFERENCE_NUMBER = "OVFFTH";
 
 let app: Application;
 
@@ -56,6 +57,7 @@ beforeEach(() => {
     when(session.getAccessToken(anything())).thenReturn(TOKEN);
     when(session.getDissolutionSession(anything())).thenReturn(dissolutionSession);
     when(dissolutionService.getDissolution(TOKEN, dissolutionSession)).thenResolve(dissolution);
+    when(dissolutionService.getApplicationReference(dissolution)).thenReturn(APPLICATION_REFERENCE_NUMBER);
     when(viewApplicationStatusMapper.mapToViewModel(dissolutionSession, dissolution, true)).thenReturn(
         viewApplicationStatus
     );
@@ -87,7 +89,7 @@ describe("ApplicationInProgressController", () => {
 
             assert.isTrue(htmlAssertHelper.containsRawText(dissolution.company_number));
             assert.isTrue(htmlAssertHelper.containsRawText(dissolution.company_name));
-            assert.isTrue(htmlAssertHelper.containsRawText(dissolution.application_reference));
+            assert.isTrue(htmlAssertHelper.containsRawText(APPLICATION_REFERENCE_NUMBER));
             assert.isTrue(
                 htmlAssertHelper.containsRawText(
                     "An application to strike off and dissolve (close) this company has been started."

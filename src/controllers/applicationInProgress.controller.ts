@@ -23,6 +23,7 @@ interface ViewModel {
     companyName: string;
     companyNumber: string;
     applicationReferenceNumber: string;
+    LLDS01_AND_DS01_FEE: string;
 }
 
 @controller(APPLICATION_IN_PROGRESS_URI, TYPES.JourneyIdAuthMiddleware)
@@ -31,7 +32,8 @@ export class ApplicationInProgressController extends JourneyBaseController {
         @inject(SessionService) private readonly session: SessionService,
         @inject(DissolutionService) private readonly dissolutionService: DissolutionService,
         @inject(ViewApplicationStatusMapper) private readonly viewApplicationStatusMapper: ViewApplicationStatusMapper,
-        @inject(JourneyPathService) readonly journeyPathService: JourneyPathService
+        @inject(JourneyPathService) readonly journeyPathService: JourneyPathService,
+        @inject(TYPES.LLDS01_AND_DS01_FEE) private readonly fee: string
     ) {
         super(journeyPathService);
     }
@@ -74,7 +76,8 @@ export class ApplicationInProgressController extends JourneyBaseController {
             ),
             companyName: dissolution.company_name,
             companyNumber: dissolution.company_number,
-            applicationReferenceNumber: dissolution.application_reference,
+            applicationReferenceNumber: this.dissolutionService.getApplicationReference(dissolution),
+            LLDS01_AND_DS01_FEE: this.fee,
         };
 
         return super.render("application-in-progress", viewModel);
