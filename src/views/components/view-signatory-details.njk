@@ -18,7 +18,7 @@
 
     {% set _ = signatoryRows.push([
       {
-        html: signatory.name + '<br><span class="govuk-body-s">' + monthNames[signatory.dateOfBirth.month - 1] + ' ' + signatory.dateOfBirth.year + '</span>',
+        html: (signatory.name | escape) + ('<br><span class="govuk-body-s">' + monthNames[signatory.dateOfBirth.month - 1] + ' ' + signatory.dateOfBirth.year + '</span>' if signatory.dateOfBirth else ''),
         attributes: { id: "name-" + loop.index0 }
       },
       {
